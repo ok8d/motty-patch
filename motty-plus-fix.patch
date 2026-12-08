@@ -1,8 +1,8 @@
 diff --git a/internal/i18n/chinese.go b/internal/i18n/chinese.go
-index 7c88683a..94cc302c 100644
+index 72f15681..5aff4081 100644
 --- a/internal/i18n/chinese.go
 +++ b/internal/i18n/chinese.go
-@@ -396,6 +396,8 @@ var ChineseMessages = Messages{
+@@ -397,6 +397,8 @@ var ChineseMessages = Messages{
  	SettingsHorizontalTabWidth:             "水平标签页最大宽度",
  	SettingsHorizontalTabWidthDescription:  "水平标签页默认最大宽度为 170px；更改此选项后会根据标签页名称调整宽度，超出最大宽度时，可通过鼠标悬停显示完整名称。",
  	SettingsTabDoubleClick:                 "双击标签页",
@@ -12,10 +12,10 @@ index 7c88683a..94cc302c 100644
  	SettingsTabsHorizontal:                 "水平",
  	SettingsTabsVertical:                   "垂直",
 diff --git a/internal/i18n/english.go b/internal/i18n/english.go
-index f5e42767..a79bf090 100644
+index ec8e7225..53fce027 100644
 --- a/internal/i18n/english.go
 +++ b/internal/i18n/english.go
-@@ -396,6 +396,8 @@ var EnglishMessages = Messages{
+@@ -397,6 +397,8 @@ var EnglishMessages = Messages{
  	SettingsHorizontalTabWidth:             "Horizontal tab maximum width",
  	SettingsHorizontalTabWidthDescription:  "Horizontal tabs default to a maximum width of 170 px. Changing this option sizes each tab to its name, up to the selected maximum. Hover to see the full name when it is truncated.",
  	SettingsTabDoubleClick:                 "Double-click a tab",
@@ -25,10 +25,10 @@ index f5e42767..a79bf090 100644
  	SettingsTabsHorizontal:                 "Horizontal",
  	SettingsTabsVertical:                   "Vertical",
 diff --git a/internal/i18n/i18n.go b/internal/i18n/i18n.go
-index 7ee5e307..5da3bbe9 100644
+index a596619a..2293bba8 100644
 --- a/internal/i18n/i18n.go
 +++ b/internal/i18n/i18n.go
-@@ -311,6 +311,8 @@ type Messages struct {
+@@ -315,6 +315,8 @@ type Messages struct {
  	SettingsHorizontalTabWidth             string
  	SettingsHorizontalTabWidthDescription  string
  	SettingsTabDoubleClick                 string
@@ -38,10 +38,10 @@ index 7ee5e307..5da3bbe9 100644
  	SettingsTabsHorizontal                 string
  	SettingsTabsVertical                   string
 diff --git a/internal/i18n/traditional.go b/internal/i18n/traditional.go
-index 7db1c83a..bf70cd8d 100644
+index a751613e..ab870fcb 100644
 --- a/internal/i18n/traditional.go
 +++ b/internal/i18n/traditional.go
-@@ -396,6 +396,8 @@ var TraditionalMessages = Messages{
+@@ -397,6 +397,8 @@ var TraditionalMessages = Messages{
  	SettingsHorizontalTabWidth:             "水平分頁最大寬度",
  	SettingsHorizontalTabWidthDescription:  "水平分頁預設最大寬度為 170px；更改此選項會依分頁名稱調整寬度，超出最大寬度時，可將滑鼠懸停於分頁上以顯示完整名稱。",
  	SettingsTabDoubleClick:                 "雙擊分頁",
@@ -72,10 +72,10 @@ index 3514260b..2b98ee1c 100644
  	for _, r := range name {
  		switch {
 diff --git a/internal/sftpclient/worker.go b/internal/sftpclient/worker.go
-index 63f95bfe..e9b4a9da 100644
+index 27a2fdd2..8e8c9552 100644
 --- a/internal/sftpclient/worker.go
 +++ b/internal/sftpclient/worker.go
-@@ -7,6 +7,7 @@ import (
+@@ -8,6 +8,7 @@ import (
  	"fmt"
  	"github.com/vivaui/viva/leaks"
  	"io"
@@ -83,7 +83,7 @@ index 63f95bfe..e9b4a9da 100644
  	"os"
  	"path"
  	"path/filepath"
-@@ -42,6 +43,8 @@ var (
+@@ -44,6 +45,8 @@ var (
  	// ErrUploadFinalizeTimeout reports that the server stopped answering while
  	// an upload was being committed. The partial file is kept for a resume.
  	ErrUploadFinalizeTimeout = errors.New("sftp: upload finalization timed out")
@@ -92,7 +92,7 @@ index 63f95bfe..e9b4a9da 100644
  	// ErrInterrupted reports a transfer a lost connection stopped. Its partial
  	// file is kept, and a worker opened on the same server can continue it.
  	ErrInterrupted = errors.New("sftp: connection interrupted the transfer")
-@@ -1837,9 +1840,13 @@ func (worker *Worker) execute(next request) Result {
+@@ -1853,9 +1856,13 @@ func (worker *Worker) execute(next request) Result {
  		// A finalization timeout invalidates the subsystem itself; that must not
  		// turn the reason the user saw into a user cancellation. An explicit
  		// cancellation still wins over the timeout.
@@ -107,8 +107,8 @@ index 63f95bfe..e9b4a9da 100644
  	}
  	return result
  }
-@@ -1866,15 +1873,72 @@ func (worker *Worker) remote(generation uint64) (Remote, error) {
- 	return client, nil
+@@ -1901,15 +1908,72 @@ func (worker *Worker) listStartupFolder(client Remote, directory string, generat
+ 	return worker.list(client, "", generation)
  }
  
 -func (worker *Worker) list(client Remote, remotePath string, generation uint64) (string, []Entry, error) {
@@ -187,7 +187,7 @@ index 63f95bfe..e9b4a9da 100644
  	if err != nil {
  		return remotePath, nil, err
  	}
-@@ -1895,14 +1959,7 @@ const maxNameEntries = 2048
+@@ -1930,14 +1994,7 @@ const maxNameEntries = 2048
  // symbolic link is not followed, so it is offered as a name without a trailing
  // slash; opening it after typing the slash still works.
  func (worker *Worker) listNames(client Remote, remotePath string, generation uint64) (string, []Entry, error) {
@@ -203,7 +203,7 @@ index 63f95bfe..e9b4a9da 100644
  	if err != nil {
  		return remotePath, nil, err
  	}
-@@ -1966,6 +2023,13 @@ func (worker *Worker) idNames(client Remote) IDNames {
+@@ -2001,6 +2058,13 @@ func (worker *Worker) idNames(client Remote) IDNames {
  func (worker *Worker) resolveLinks(job linkJob) {
  	worker.describeLinks(job.client, job.directory, job.entries, job.generation)
  	if worker.canceled(job.generation) {
@@ -218,10 +218,10 @@ index 63f95bfe..e9b4a9da 100644
  	}
  	// Resolving a link can reveal that it points at a folder. The listing's
 diff --git a/internal/workbench/context_menu_rows.go b/internal/workbench/context_menu_rows.go
-index 5deab715..d59f936f 100644
+index 5d7dd9c6..4c3d1250 100644
 --- a/internal/workbench/context_menu_rows.go
 +++ b/internal/workbench/context_menu_rows.go
-@@ -260,6 +260,9 @@ func (rows *menuRows) declare(c ui.C, menu *ui.MenuItems, choose func(gfx.ID)) {
+@@ -263,6 +263,9 @@ func (rows *menuRows) declare(c ui.C, menu *ui.MenuItems, choose func(gfx.ID)) {
  // dialogs. The menu is named by dismiss: the identity its press-away used to have,
  // kept as the target of the page's menu.
  func (state *State) declareRowsMenu(c ui.C, open *bool, at gfx.Point, target gfx.ID, rows *menuRows, choose func(gfx.ID)) {
@@ -231,7 +231,7 @@ index 5deab715..d59f936f 100644
  	ui.PopupLayer(c, dialogLayer)
  	anchor := ui.Slot(c).Absolute().Left(at.X).Top(at.Y).Size(0, 0).HitWith(target, "", gfx.HitOptions{SkipFocus: true, SkipTab: true})
  	ui.ContextMenuAt(c, anchor, open, at, func(menu *ui.MenuItems) { rows.declare(c, menu, choose) })
-@@ -269,12 +272,18 @@ func (state *State) declareRowsMenu(c ui.C, open *bool, at gfx.Point, target gfx
+@@ -272,12 +275,18 @@ func (state *State) declareRowsMenu(c ui.C, open *bool, at gfx.Point, target gfx
  // such as a badge the terminal painted: the menu opens above it unless there is no
  // room.
  func (state *State) declareAnchoredMenu(c ui.C, open *bool, anchor gfx.Rect, rows *menuRows, choose func(gfx.ID)) {
@@ -250,7 +250,7 @@ index 5deab715..d59f936f 100644
  	ui.PopupLayer(c, dialogLayer)
  	ui.MenuAt(c, open, anchor, func(menu *ui.MenuItems) {
  		if above {
-@@ -290,6 +299,9 @@ func (state *State) declareMenuAt(c ui.C, open *bool, anchor gfx.Rect, above boo
+@@ -293,6 +302,9 @@ func (state *State) declareMenuAt(c ui.C, open *bool, anchor gfx.Rect, above boo
  // the page is being declared is empty. The control's Box resolves to the
  // rectangle it ends up at, and is also the menu's keyboard trigger.
  func (state *State) declareMenuOn(c ui.C, open *bool, anchor ui.Box, rows *menuRows, choose func(gfx.ID)) {
@@ -261,7 +261,7 @@ index 5deab715..d59f936f 100644
  	ui.Menu(c, anchor, open, func(menu *ui.MenuItems) {
  		rows.declare(c, menu, choose)
 diff --git a/internal/workbench/dock_plan.go b/internal/workbench/dock_plan.go
-index 47df69ef..64ae85c9 100644
+index b2811d87..e2dee1cd 100644
 --- a/internal/workbench/dock_plan.go
 +++ b/internal/workbench/dock_plan.go
 @@ -4,6 +4,7 @@ import (
@@ -272,7 +272,7 @@ index 47df69ef..64ae85c9 100644
  
  	layoutcore "motty/internal/workspace"
  )
-@@ -398,20 +399,47 @@ func (state *State) dockPanelShown(panel sidePanel) bool {
+@@ -406,20 +407,47 @@ func (state *State) dockPanelShown(panel sidePanel) bool {
  func (state *State) dockDividerPointer(event gfx.PointerEvent) (gfx.EventResult, bool) {
  	if state.modal != modalNone {
  		state.dockDragPanel = 0
@@ -320,7 +320,7 @@ index 47df69ef..64ae85c9 100644
  		return gfx.EventResult{}, false
  	}
  	if state.dockDragWorkspace != state.deck.ActiveWorkspace() {
-@@ -421,9 +449,20 @@ func (state *State) dockDividerPointer(event gfx.PointerEvent) (gfx.EventResult,
+@@ -429,9 +457,20 @@ func (state *State) dockDividerPointer(event gfx.PointerEvent) (gfx.EventResult,
  	panel := sidePanel(state.dockDragPanel - 1)
  	switch event.Kind {
  	case gfx.PointerMove, gfx.PointerUp:
@@ -342,7 +342,7 @@ index 47df69ef..64ae85c9 100644
  		state.dockDragPanel = 0
  		state.save()
  		return gfx.EventResult{Handled: true, Repaint: true, Focus: state.activeTerminalFocusHit()}, true
-@@ -467,6 +506,29 @@ func (state *State) dockDividerKey(event gfx.KeyEvent) (gfx.EventResult, bool) {
+@@ -475,6 +514,29 @@ func (state *State) dockDividerKey(event gfx.KeyEvent) (gfx.EventResult, bool) {
  	default:
  		grow = gfx.KeyUp
  	}
@@ -372,16 +372,16 @@ index 47df69ef..64ae85c9 100644
  	switch event.Key {
  	case grow:
  		extent += step
-@@ -496,7 +558,7 @@ func dockShrinkKey(grow gfx.Key) gfx.Key {
+@@ -504,7 +566,7 @@ func dockShrinkKey(grow gfx.Key) gfx.Key {
  }
  
  // dockDividerHit is the thickness of the strip a divider can be grabbed by.
 -const dockDividerHit = float32(8)
 +const dockDividerHit = float32(12)
  
- // declareDockDivider declares the divider of a panel: the strip the user drags,
- // centred on gap, the strip of room between the panel and what is toward the
-@@ -535,8 +597,54 @@ func (state *State) declareDockDivider(c ui.C, panel sidePanel, label string, ga
+ // declareDockPlacement declares a docked panel's draggable divider and, when
+ // another panel stands to its right in the bottom band, the separator along the
+@@ -553,8 +615,54 @@ func (state *State) declareDockDivider(c ui.C, panel sidePanel, label string, ga
  	focused := canvas != nil && canvas.FocusVisible() == id
  	pressed := canvas != nil && canvas.Pressed() == id
  	hovered := canvas != nil && canvas.Hovered() == id
@@ -437,7 +437,7 @@ index 47df69ef..64ae85c9 100644
  		// mark places a bar across the divider: the whole length of the strip,
  		// overshooting it by overshoot at both ends, and across it from offset,
  		// thickness wide.
-@@ -552,15 +660,45 @@ func (state *State) declareDockDivider(c ui.C, panel sidePanel, label string, ga
+@@ -570,15 +678,45 @@ func (state *State) declareDockDivider(c ui.C, panel sidePanel, label string, ga
  			x, y, w, h := mark(-1, thickness+2, 1)
  			ui.Slot(c).Absolute().Left(x).Top(y).Width(w).Height(h).Radius(2).Background(ring)
  		}
@@ -449,7 +449,7 @@ index 47df69ef..64ae85c9 100644
 +			restGripColor = withAlpha(sftpColor, 0.85)
 +		}
  		if resting {
--			x, y, w, h := mark(lead, 1, 0)
+-			x, y, w, h := mark(lead, across, 0)
 -			ui.Slot(c).Absolute().Left(x).Top(y).Width(w).Height(h).Background(state.pal.line)
 +			x, y, w, h := mark(lead+(across-2)/2, 2, 0)
 +			ui.Slot(c).Absolute().Left(x).Top(y).Width(w).Height(h).Background(restLineColor)
@@ -486,7 +486,7 @@ index 47df69ef..64ae85c9 100644
  			x, y, w, h := mark(lead+(across-3)/2, 3, 1)
  			ui.Slot(c).Absolute().Left(x).Top(y).Width(w).Height(h).Radius(1).Background(accent)
  		}
-@@ -615,7 +753,7 @@ func (state *State) panelOutermost(panel sidePanel, size gfx.Size) bool {
+@@ -633,7 +771,7 @@ func (state *State) panelOutermost(panel sidePanel, size gfx.Size) bool {
  
  // workspaceDockOrder is the order the panels of a workspace stand in from their
  // edge inward.
@@ -495,7 +495,7 @@ index 47df69ef..64ae85c9 100644
  
  // paintPanelOuterEdge draws a docked panel's 1px boundary on the side where a
  // rail of the window frame stands. The frame takes the panel's own workspace
-@@ -731,3 +869,13 @@ func (state *State) notesPreferredWidth(workspace layoutcore.WorkspaceID, room f
+@@ -749,3 +887,13 @@ func (state *State) notesPreferredWidth(workspace layoutcore.WorkspaceID, room f
  	}
  	return min(width, max(room*.7, 0))
  }
@@ -1080,7 +1080,7 @@ index 00000000..54de6bcf
 +	return nextPct, true
 +}
 diff --git a/internal/workbench/elevated.go b/internal/workbench/elevated.go
-index d88b2c65..221a7d15 100644
+index 3d9c8420..bf00081a 100644
 --- a/internal/workbench/elevated.go
 +++ b/internal/workbench/elevated.go
 @@ -76,10 +76,10 @@ func (state *State) WindowTitle(product string) string {
@@ -1291,10 +1291,10 @@ index af4b9296..743152e0 100644
  		hovered, focused := canvas.Hovered(), canvas.Focused()
  		if hovered == item.id || focused == item.id || !item.action.IsZero() && (hovered == item.action || focused == item.action) {
 diff --git a/internal/workbench/file_window_ui.go b/internal/workbench/file_window_ui.go
-index b7619677..f006d935 100644
+index acd06c18..fa64fe72 100644
 --- a/internal/workbench/file_window_ui.go
 +++ b/internal/workbench/file_window_ui.go
-@@ -123,7 +123,7 @@ func (d *fileDocument) paint(canvas *gfx.Canvas, size gfx.Size) {
+@@ -124,7 +124,7 @@ func (d *fileDocument) paint(canvas *gfx.Canvas, size gfx.Size) {
  		d.paintCodeEditor(canvas, theme, d.ui.contentBox.Rect())
  	}
  	d.notices.paintAt(canvas, theme, gfx.Rect{Width: size.Width, Height: size.Height}, d.owner.toastPlacement.position())
@@ -1303,7 +1303,7 @@ index b7619677..f006d935 100644
  }
  
  // windowPage is the page this paint declares its window in: the shared window's
-@@ -396,7 +396,7 @@ func (d *fileDocument) paintComparison(canvas *gfx.Canvas, size gfx.Size) {
+@@ -398,7 +398,7 @@ func (d *fileDocument) paintComparison(canvas *gfx.Canvas, size gfx.Size) {
  		snapshot.CompositionEnd = d.editor.ByteOffset(marked.End)
  	}
  	uiState.diff.Paint(canvas, theme, uiState.contentBox.Rect(), snapshot)
@@ -1608,7 +1608,7 @@ index f3e81eed..a9853a2a 100644
 +		state.monitorMenu
 +}
 diff --git a/internal/workbench/menus_page.go b/internal/workbench/menus_page.go
-index 7866f5dd..cfcb3b53 100644
+index 4e1c0c4b..7cfc143b 100644
 --- a/internal/workbench/menus_page.go
 +++ b/internal/workbench/menus_page.go
 @@ -8,6 +8,7 @@ func (state *State) declareMenus(c ui.C) {
@@ -1620,10 +1620,10 @@ index 7866f5dd..cfcb3b53 100644
  	state.declareGhostMenu(c)
  	state.declareSFTPMenu(c)
 diff --git a/internal/workbench/model.go b/internal/workbench/model.go
-index c26a376a..de6e15da 100644
+index c6c8da9c..4a0cc0b9 100644
 --- a/internal/workbench/model.go
 +++ b/internal/workbench/model.go
-@@ -320,6 +320,7 @@ type Session struct {
+@@ -335,6 +335,7 @@ type Session struct {
  	// trusted prompt reported, or the place a split asked for. It is a hint to
  	// the server, which may no longer have that directory.
  	startDirectory string
@@ -1632,7 +1632,7 @@ index c26a376a..de6e15da 100644
  	// path completion. A pointer: it holds channels and a once, and the session
  	// value is copied when a tab moves between windows.
 diff --git a/internal/workbench/monitor.go b/internal/workbench/monitor.go
-index 3aa320f9..25b29231 100644
+index cace0080..da247c89 100644
 --- a/internal/workbench/monitor.go
 +++ b/internal/workbench/monitor.go
 @@ -20,6 +20,7 @@ var (
@@ -1643,7 +1643,7 @@ index 3aa320f9..25b29231 100644
  	hitMonitorInterval      = tree.ID(monitorHits, "interval")
  	hitMonitorMenuDismiss   = tree.ID(monitorHits, "interval-dismiss")
  	hitMonitorEvery1        = tree.ID(monitorHits, "every-1")
-@@ -323,6 +324,10 @@ func (state *State) clickMonitor(id gfx.ID) bool {
+@@ -351,6 +352,10 @@ func (state *State) clickMonitor(id gfx.ID) bool {
  	switch id {
  	case hitMonitorHostAddress:
  		state.copyMonitorHostAddress(s)
@@ -1655,10 +1655,10 @@ index 3aa320f9..25b29231 100644
  		v.panel.refreshReset = true
  		v.panel.paused = !v.panel.paused
 diff --git a/internal/workbench/monitor_paint.go b/internal/workbench/monitor_paint.go
-index 83076423..ff3134aa 100644
+index 86e07f3b..17cc76b2 100644
 --- a/internal/workbench/monitor_paint.go
 +++ b/internal/workbench/monitor_paint.go
-@@ -141,6 +141,7 @@ func (state *State) declareMonitorContent(c ui.C, width, height float32) {
+@@ -148,6 +148,7 @@ func (state *State) declareMonitorContent(c ui.C, width, height float32) {
  					pause, hint = iconPlay, m.Resume
  				}
  				state.declareIconButton(c, hitMonitorPause, pause, hint, false, iconButtonQuiet).Size(24, 24).MarginLeft(4)
@@ -2844,7 +2844,7 @@ index 23d4c48c..e58d4591 100644
  }
  
 diff --git a/internal/workbench/paint.go b/internal/workbench/paint.go
-index 7a44b53f..2da7259d 100644
+index 1ea1f72d..5868a5e0 100644
 --- a/internal/workbench/paint.go
 +++ b/internal/workbench/paint.go
 @@ -135,6 +135,14 @@ const (
@@ -2862,15 +2862,15 @@ index 7a44b53f..2da7259d 100644
  	iconSFTPUpload
  	iconSFTPUploadDirectory
  	iconSFTPNewFile
-@@ -180,6 +188,7 @@ func (state *State) paintsHostsPage() bool {
- 
- // Paint renders the application from state using stable hit identities.
+@@ -190,6 +198,7 @@ func (state *State) beginInterfacePaint(canvas *gfx.Canvas) bool {
  func (state *State) Paint(canvas *gfx.Canvas, size gfx.Size) {
+ 	defer state.syncShortcutCapture()
+ 	defer canvas.SetReduceMotion(state.beginInterfacePaint(canvas))
 +	defer state.paintMouseGestureOverlay(canvas, size)
  	if state.setMenuBar != nil && canvas.WindowActive() {
  		state.setMenuBarTerminalInput(state.terminalTakesShortcuts(canvas.Focused()))
  	}
-@@ -289,7 +298,7 @@ func (state *State) Paint(canvas *gfx.Canvas, size gfx.Size) {
+@@ -299,7 +308,7 @@ func (state *State) Paint(canvas *gfx.Canvas, size gfx.Size) {
  		// The transfer tooltip is replaced by its hover preview. Keep the hit's
  		// Hint for assistive technology, but never paint a second label over it.
  		if canvas.Hovered() != hitTransferCenter {
@@ -2879,7 +2879,7 @@ index 7a44b53f..2da7259d 100644
  		}
  		state.fileNotices.paintAt(canvas, state.Theme(), state.windowRect(), state.toastPlacement.position())
  		return
-@@ -398,11 +407,14 @@ func (state *State) Paint(canvas *gfx.Canvas, size gfx.Size) {
+@@ -408,11 +417,14 @@ func (state *State) Paint(canvas *gfx.Canvas, size gfx.Size) {
  	state.requestLoginCommandFrames(canvas)
  	state.requestInjectionFrames(canvas)
  	state.requestIdleKeepAliveFrames(canvas)
@@ -2895,7 +2895,7 @@ index 7a44b53f..2da7259d 100644
  	}
  	state.fileNotices.paintAt(canvas, state.Theme(), gfx.Rect{Y: windowBarHeight, Width: size.Width, Height: max(size.Height-windowBarHeight, 0)}, state.toastPlacement.position())
  	if !state.workspaceTemplateFocusPending.IsZero() {
-@@ -454,6 +466,15 @@ func (state *State) sectionCardBottom() float32 {
+@@ -474,6 +486,15 @@ func (state *State) sectionCardBottom() float32 {
  // framework default (4px) sits too close to the small icon buttons of the bars.
  const tooltipGap = float32(10)
  
@@ -2911,7 +2911,7 @@ index 7a44b53f..2da7259d 100644
  // Window-bar metrics. The bar leaves what the platform keeps of the strip's two
  // ends (the canvas's TitlebarInsets: macOS's traffic lights, or the buttons Viva draws on
  // Windows and Linux) and starts barMargin inside what is left.
-@@ -658,6 +679,25 @@ func (state *State) windowRendererConfig(config app.Config) app.Config {
+@@ -690,6 +711,29 @@ func (state *State) windowRendererConfig(config app.Config) app.Config {
  func (state *State) WindowConfig(base app.Config) app.Config {
  	config := ui.Configure(state.windowPage(), state.windowRendererConfig(base))
  	config.Paint = base.Paint
@@ -2921,6 +2921,10 @@ index 7a44b53f..2da7259d 100644
 +		if renameRes.Handled {
 +			return renameRes
 +		}
++		histRes := state.handleSFTPAddrHistoryPointer(nil, event)
++		if histRes.Handled {
++			return histRes
++		}
 +		var out gfx.EventResult
 +		if result, handled := state.sftpAddrGapPointer(event); handled {
 +			out = result
@@ -2929,7 +2933,7 @@ index 7a44b53f..2da7259d 100644
 +		} else if pagePointer != nil {
 +			out = pagePointer(event)
 +		}
-+		if renameRes.Repaint {
++		if renameRes.Repaint || histRes.Repaint {
 +			out.Repaint = true
 +		}
 +		return out
@@ -2937,7 +2941,7 @@ index 7a44b53f..2da7259d 100644
  	if state.options.TerminalTransparency {
  		// The terminal's default fill is translucent over the desktop, so the
  		// window itself must composite: nothing under the shell is opaque.
-@@ -675,7 +715,12 @@ func (state *State) WindowConfig(base app.Config) app.Config {
+@@ -707,7 +751,12 @@ func (state *State) WindowConfig(base app.Config) app.Config {
  	// offsets in the page, but a modal dialog must still keep them still, which
  	// the page's generic scroll-area routing does not know. Everything else the
  	// event reaches goes on to the page as before.
@@ -2949,17 +2953,17 @@ index 7a44b53f..2da7259d 100644
 +		return state.scrollWindow(event)
 +	}
  	config.OnActivate = func() {
- 		// The native menu bar is shared by all windows. Even an unchanged
- 		// menu must install this window's actions when it regains focus.
-@@ -695,6 +740,7 @@ func (state *State) WindowConfig(base app.Config) app.Config {
- 	}
+ 		// A locked window the user came back to asks for the system
+ 		// verification now, before anything else the activation refreshes.
+@@ -731,6 +780,7 @@ func (state *State) WindowConfig(base app.Config) app.Config {
  	deactivate := config.OnDeactivate
  	config.OnDeactivate = func() gfx.EventResult {
+ 		state.appLockWindowDeactivated()
 +		state.gestures.resetActive()
  		state.setMenuBarTerminalInput(false)
  		state.menuBarInactive = true
  		state.discardBlurredStartupText(gfx.ID{})
-@@ -732,6 +778,9 @@ func (state *State) WindowConfig(base app.Config) app.Config {
+@@ -768,6 +818,9 @@ func (state *State) WindowConfig(base app.Config) app.Config {
  		return shortcut(event)
  	}
  	config.OnPointer = func(event gfx.PointerEvent) gfx.EventResult {
@@ -2969,7 +2973,7 @@ index 7a44b53f..2da7259d 100644
  		if state.modal == modalAppLock && state.appLockBusy() {
  			return gfx.EventResult{Handled: true}
  		}
-@@ -873,6 +922,7 @@ func (state *State) declareShell(c ui.C) {
+@@ -921,6 +974,7 @@ func (state *State) declareShell(c ui.C) {
  	if session := state.fullscreenDesktop(); session != nil {
  		state.declareDesktopBody(c, session, gfx.Rect{Width: state.viewport.Width, Height: state.viewport.Height})
  		state.declareTransferProgressCards(c)
@@ -2977,7 +2981,7 @@ index 7a44b53f..2da7259d 100644
  		state.declareDashboardDialog(c)
  		state.declareAgentHostsDialog(c)
  		state.declareDashboardAddMenu(c)
-@@ -978,6 +1028,7 @@ func (state *State) declareShell(c ui.C) {
+@@ -1026,6 +1080,7 @@ func (state *State) declareShell(c ui.C) {
  	state.declareToolbarDockDragOverlay(c)
  	state.declarePanelDockDragOverlay(c)
  	state.declareTransferProgressCards(c)
@@ -2985,7 +2989,7 @@ index 7a44b53f..2da7259d 100644
  }
  
  // windowBarGeometry lays the bar out once without its contents to find out how
-@@ -1078,7 +1129,18 @@ func (state *State) declareWindowBar(c ui.C, bar *windowBar, probe, backdrop boo
+@@ -1128,7 +1183,18 @@ func (state *State) declareWindowBar(c ui.C, bar *windowBar, probe, backdrop boo
  	if !probe {
  		// The bar is where the window is moved from; its buttons and tabs, declared
  		// after it, take their own presses.
@@ -3005,7 +3009,7 @@ index 7a44b53f..2da7259d 100644
  	}
  	if backdrop {
  		row.Background(state.windowFrameColor())
-@@ -1086,7 +1148,7 @@ func (state *State) declareWindowBar(c ui.C, bar *windowBar, probe, backdrop boo
+@@ -1136,7 +1202,7 @@ func (state *State) declareWindowBar(c ui.C, bar *windowBar, probe, backdrop boo
  	row.Children(func() {
  		// The terminal-only window has no hosts page to go home to.
  		if !state.terminalOnly {
@@ -3013,8 +3017,8 @@ index 7a44b53f..2da7259d 100644
 +			state.barHomeButton(c, probe, m.NavHosts)
  		}
  		state.declareElevatedBadge(c)
- 		if state.tabOrientation == tabsVertical {
-@@ -1417,6 +1479,41 @@ func (state *State) workspaceTabHint(workspace layoutcore.WorkspaceInfo, label s
+ 		state.declareToolbarDockTop(c, probe, toolbarDockTopLeft)
+@@ -1468,6 +1534,41 @@ func (state *State) workspaceTabHint(workspace layoutcore.WorkspaceInfo, label s
  // barButton declares a square icon button of the window bar. These buttons do not
  // take keyboard focus when pressed, so using one never pulls the keyboard out of a
  // terminal. With probe set it is only the place.
@@ -3056,7 +3060,7 @@ index 7a44b53f..2da7259d 100644
  func (state *State) barButton(c ui.C, probe bool, id gfx.ID, icon uint8, label string) ui.Box {
  	if probe {
  		return ui.Slot(c).Size(barButtonSize, barButtonSize)
-@@ -1431,7 +1528,7 @@ func (state *State) barIconButton(c ui.C, id gfx.ID, icon uint8, label, hint str
+@@ -1482,7 +1583,7 @@ func (state *State) barIconButton(c ui.C, id gfx.ID, icon uint8, label, hint str
  	foreground := pal.muted
  	var fill gfx.Color
  	switch {
@@ -3065,7 +3069,7 @@ index 7a44b53f..2da7259d 100644
  		fill, foreground = pal.tabActive, pal.text
  	case canvas.Hovered() == id:
  		fill, foreground = pal.tabHover, pal.text
-@@ -3238,6 +3335,14 @@ var lucideIcons = [...]gfx.Icon{
+@@ -3579,6 +3680,14 @@ var lucideIcons = [...]gfx.Icon{
  	iconClock:               icons.Clock3,
  	iconFollowFolder:        icons.LocateFixed,
  	iconSFTPUp:              icons.SftpUp,
@@ -3097,10 +3101,10 @@ index c30edcf0..b709e1bb 100644
  
  // toolOnLeft reports whether the panel's tool stands in the left rail, which is
 diff --git a/internal/workbench/persist.go b/internal/workbench/persist.go
-index 509977da..cf4968d8 100644
+index f759f703..025202db 100644
 --- a/internal/workbench/persist.go
 +++ b/internal/workbench/persist.go
-@@ -52,9 +52,11 @@ type savedState struct {
+@@ -52,9 +52,12 @@ type savedState struct {
  	D3D11LowMemoryUploads      bool                    `json:"d3d11_low_memory_uploads,omitempty"`
  	Corners                    string                  `json:"corners,omitempty"`
  	BackgroundOutputAlerts     bool                    `json:"background_output_alerts,omitempty"`
@@ -3109,13 +3113,14 @@ index 509977da..cf4968d8 100644
  	HorizontalTabWidth         int                     `json:"horizontal_tab_width,omitempty"`
  	TabDoubleClick             string                  `json:"tab_double_click,omitempty"`
 +	WindowBarDoubleClick       string                  `json:"window_bar_double_click,omitempty"`
++	QuickQAMode                string                  `json:"terminal_quick_qa,omitempty"`
  	TabNumbers                 bool                    `json:"tab_numbers,omitempty"`
  	HiddenNav                  []string                `json:"hidden_nav,omitempty"`
  	NavOrder                   []string                `json:"nav_order,omitempty"`
-@@ -181,12 +183,21 @@ type savedState struct {
- 	// edges of their own; a file without it is migrated once (migratePanelDocks).
+@@ -186,13 +189,22 @@ type savedState struct {
  	PanelDocks            *savedPanelDocks    `json:"panel_docks,omitempty"`
  	SFTPPanelWidth        float32             `json:"sftp_panel_width,omitempty"`
+ 	SFTPDefaultSort       int                 `json:"sftp_default_sort,omitempty"`
 +	SFTPPanelMinWidth     int                 `json:"sftp_panel_min_width,omitempty"`
 +	SFTPPanelMaxWidth     int                 `json:"sftp_panel_max_width,omitempty"`
 +	SFTPAddrGap           *int                `json:"sftp_addr_gap,omitempty"`
@@ -3126,6 +3131,7 @@ index 509977da..cf4968d8 100644
  	FilePreviewMB         int                 `json:"file_preview_mb,omitempty"`
  	SFTPColumns           string              `json:"sftp_columns,omitempty"`
  	SFTPDownloadDirectory string              `json:"sftp_download_directory,omitempty"`
+ 	TerminalReceiveQuiet  bool                `json:"terminal_receive_quiet,omitempty"` // terminal receives skip the offer dialog
 +	SFTPWebBaseURL        string              `json:"sftp_web_base_url,omitempty"`
  	SFTPTransferFilter    int                 `json:"sftp_transfer_filter,omitempty"`
 +	SFTPTopTransferHasPos bool                `json:"sftp_top_transfer_has_pos,omitempty"`
@@ -3134,7 +3140,16 @@ index 509977da..cf4968d8 100644
  	DefaultEditor         string              `json:"default_editor,omitempty"` // this computer's editor for remote folders
  	CustomEditorPath      string              `json:"custom_editor_path,omitempty"`
  	Toolbars              *savedToolbars      `json:"toolbars,omitempty"`
-@@ -626,9 +637,11 @@ func (state *State) snapshot() savedState {
+@@ -206,6 +218,8 @@ type savedState struct {
+ 	UpdateSkipped         string              `json:"update_skipped,omitempty"`
+ 	SFTPBookmarks         []savedBookmark     `json:"sftp_bookmarks,omitempty"`
+ 	SFTPLocalBookmarks    []string            `json:"sftp_local_bookmarks,omitempty"`
++	SFTPAddressHistory      map[string][]string `json:"sftp_address_history,omitempty"`
++	SFTPLocalAddressHistory []string            `json:"sftp_local_address_history,omitempty"`
+ 	OutboundProxy         *savedOutboundProxy `json:"outbound_proxy,omitempty"`
+ 	SSHBrowser            string              `json:"ssh_browser,omitempty"` // which Chromium-family browser the SSH tab opens
+ 	// HighlightBuiltin is read from a file of before the presets were listed,
+@@ -634,9 +648,12 @@ func (state *State) snapshot() savedState {
  		TerminalTransparency:       int(state.terminalTransparency.Value),
  		D3D11LowMemoryUploads:      state.d3d11LowMemoryUploads,
  		BackgroundOutputAlerts:     state.backgroundOutputAlerts,
@@ -3143,13 +3158,14 @@ index 509977da..cf4968d8 100644
  		HorizontalTabWidth:         state.horizontalTabWidth,
  		TabDoubleClick:             state.tabDoubleClick.String(),
 +		WindowBarDoubleClick:       state.windowBarDoubleClick.String(),
++		QuickQAMode:                state.quickQAMode.String(),
  		TabNumbers:                 state.tabNumbers,
  		HiddenNav:                  state.hiddenNav.savedKeys(),
  		NavOrder:                   state.navOrderKeys(),
-@@ -740,13 +753,22 @@ func (state *State) snapshot() savedState {
- 		SFTPHiddenOff:              !state.sftpShowHidden,
+@@ -753,6 +770,11 @@ func (state *State) snapshot() savedState {
  		SFTPLocalShowHidden:        state.sftpLocalShowHidden,
  		SFTPPanelWidth:             state.sftpPanelWidth,
+ 		SFTPDefaultSort:            state.sftpDefaultSort,
 +		SFTPPanelMinWidth:          state.sftpPanelMinWidthValue(),
 +		SFTPPanelMaxWidth:          state.sftpPanelMaxWidthValue(),
 +		SFTPAddrGap:                state.savedSFTPAddrGap(),
@@ -3158,8 +3174,9 @@ index 509977da..cf4968d8 100644
  		SFTPWindowOrder:            state.sftpWindowOrder.String(),
  		SFTPOpenMode:               state.sftpOpenMode.String(),
  		FilePreviewMB:              state.filePreviewMB,
- 		SFTPColumns:                state.sftpColumns.String(),
+@@ -760,7 +782,11 @@ func (state *State) snapshot() savedState {
  		SFTPDownloadDirectory:      savedSFTPDownloadDirectory(state.sftpDownloadDirectory),
+ 		TerminalReceiveQuiet:       state.terminalReceiveQuiet && state.sftpDownloadDirectory != "",
  		SFTPDownloadByHostDate:     state.sftpDownloadByHostDate,
 +		SFTPWebBaseURL:             state.sftpWebBaseURL,
  		SFTPTransferFilter:         state.transfers.filter,
@@ -3169,7 +3186,23 @@ index 509977da..cf4968d8 100644
  		DefaultEditor:              string(state.defaultEditor),
  		CustomEditorPath:           state.customEditorPath,
  		Toolbars:                   state.toolbars.sharedSnapshot(state.terminalToolbarPosition, state.terminalToolbarSize),
-@@ -1223,9 +1245,11 @@ func (state *State) restoreLocal(saved savedState) {
+@@ -874,6 +900,15 @@ func (state *State) snapshot() savedState {
+ 		saved.SFTPBookmarks = append(saved.SFTPBookmarks, savedBookmark{Host: bookmark.host, Path: bookmark.path, Name: bookmark.name, Local: bookmark.local, Shared: bookmark.shared, Sync: bookmark.sync})
+ 	}
+ 	saved.SFTPLocalBookmarks = slices.Clone(state.sftpLocalBookmarks)
++	if len(state.sftpNav.remotePaths) > 0 {
++		saved.SFTPAddressHistory = make(map[string][]string, len(state.sftpNav.remotePaths))
++		for k, list := range state.sftpNav.remotePaths {
++			if len(list) > 0 {
++				saved.SFTPAddressHistory[k] = slices.Clone(list)
++			}
++		}
++	}
++	saved.SFTPLocalAddressHistory = slices.Clone(state.sftpNav.localPaths)
+ 	for _, group := range state.hostGroups {
+ 		saved.HostGroups = append(saved.HostGroups, savedHostGroup{Name: group.Name, Collapsed: !group.Expanded, Explicit: group.Explicit, Pinned: group.Pinned, Order: group.Order})
+ 	}
+@@ -1243,9 +1278,12 @@ func (state *State) restoreLocal(saved savedState) {
  	state.notes.folder = saved.NoteView.Folder
  	state.restoreDashboard(saved.MonitorPanels, saved.MonitorActive)
  	state.backgroundOutputAlerts = saved.BackgroundOutputAlerts
@@ -3178,10 +3211,29 @@ index 509977da..cf4968d8 100644
  	state.setHorizontalTabWidth(saved.HorizontalTabWidth)
  	state.tabDoubleClick = tabDoubleClickFromString(saved.TabDoubleClick)
 +	state.windowBarDoubleClick = windowBarDoubleClickFromString(saved.WindowBarDoubleClick)
++	state.quickQAMode = quickQAModeFromString(saved.QuickQAMode)
  	state.setTabNumbers(saved.TabNumbers)
  	state.hiddenNav = hiddenNavPages(saved.HiddenNav)
  	state.setNavOrder(saved.NavOrder)
-@@ -1287,6 +1311,11 @@ func (state *State) restoreLocal(saved savedState) {
+@@ -1258,6 +1296,17 @@ func (state *State) restoreLocal(saved savedState) {
+ 	state.setVerticalTabsGrouping(saved.VerticalTabsGrouping)
+ 	state.setVerticalTabsWidth(saved.VerticalTabsWidth)
+ 	state.restoreSFTPLocalFavorites(saved.SFTPLocalBookmarks)
++	if len(saved.SFTPAddressHistory) > 0 {
++		state.sftpNav.remotePaths = make(map[string][]string, len(saved.SFTPAddressHistory))
++		for k, list := range saved.SFTPAddressHistory {
++			if len(list) > 0 {
++				state.sftpNav.remotePaths[k] = slices.Clone(list)
++			}
++		}
++	} else {
++		state.sftpNav.remotePaths = nil
++	}
++	state.sftpNav.localPaths = slices.Clone(saved.SFTPLocalAddressHistory)
+ 	state.terminalFindPrefs = saved.TerminalFind.normalized()
+ 	state.localShell = saved.LocalShell
+ 	state.localStartupCommands = cleanLocalStartupCommands(saved.LocalStartupCommands)
+@@ -1311,6 +1360,11 @@ func (state *State) restoreLocal(saved savedState) {
  	if saved.MonitorPanelWidth >= layoutcore.MinMonitorWidth && saved.MonitorPanelWidth <= layoutcore.MaxMonitorWidth {
  		state.monitorWidth = saved.MonitorPanelWidth
  	}
@@ -3194,10 +3246,10 @@ index 509977da..cf4968d8 100644
  		state.sftpPanelWidth = saved.SFTPPanelWidth
  	}
 diff --git a/internal/workbench/persist_records.go b/internal/workbench/persist_records.go
-index 8829fdf6..30b1e917 100644
+index b2bad84c..ec8fdf85 100644
 --- a/internal/workbench/persist_records.go
 +++ b/internal/workbench/persist_records.go
-@@ -843,7 +843,7 @@ func mergeLinkedNotes(shared, linked json.RawMessage) json.RawMessage {
+@@ -846,7 +846,7 @@ func mergeLinkedNotes(shared, linked json.RawMessage) json.RawMessage {
  
  // joinState builds a state from records and this device's own values, and the
  // base that describes them.
@@ -3206,7 +3258,7 @@ index 8829fdf6..30b1e917 100644
  	base := newConfigBase()
  	fields := map[string]json.RawMessage{}
  	if len(local) > 0 {
-@@ -934,6 +934,9 @@ func joinState(entries []configstore.Entry, local []byte) (savedState, *configBa
+@@ -937,6 +937,9 @@ func joinState(entries []configstore.Entry, local []byte) (savedState, *configBa
  		return savedState{}, nil, err
  	}
  	var saved savedState
@@ -3216,7 +3268,7 @@ index 8829fdf6..30b1e917 100644
  	if err := json.Unmarshal(whole, &saved); err != nil {
  		return savedState{}, nil, err
  	}
-@@ -1371,8 +1374,12 @@ func writeEntries(store *configstore.Store, base *configBase, entries []configst
+@@ -1374,8 +1377,12 @@ func writeEntries(store *configstore.Store, base *configBase, entries []configst
  // openConfig opens the store at path and reads the state in it, including the
  // record of window id. A file that is not a store is set aside and a new one is
  // started; one from a newer build is left alone and reported, with no store.
@@ -3230,7 +3282,7 @@ index 8829fdf6..30b1e917 100644
  	store, err = configstore.OpenShared(path, configFormat)
  	var tooNew *configstore.TooNewError
  	switch {
-@@ -1407,7 +1414,7 @@ func openConfig(path string, id int) (store *configstore.Store, saved savedState
+@@ -1410,7 +1417,7 @@ func openConfig(path string, id int) (store *configstore.Store, saved savedState
  		}
  	}
  	if err == nil {
@@ -3693,10 +3745,10 @@ index 00000000..e28ea6d3
 +	state.topTransfer.defaultWidth = min(max(value, topTransferMinWidthPx), topTransferMaxWidthPx)
 +}
 diff --git a/internal/workbench/settings.go b/internal/workbench/settings.go
-index 19e14f3e..54473f3a 100644
+index db4aec16..29e71780 100644
 --- a/internal/workbench/settings.go
 +++ b/internal/workbench/settings.go
-@@ -261,7 +261,7 @@ type interfaceTextSize int
+@@ -262,7 +262,7 @@ type interfaceTextSize int
  
  // interfaceTextSizeDefault is the framework's own body size: the window opens at
  // it, and the stepper's middle button returns to it.
@@ -3705,7 +3757,7 @@ index 19e14f3e..54473f3a 100644
  
  // factor is the multiplier every interface text size is drawn at: the chosen
  // body size over the framework's own.
-@@ -710,6 +710,33 @@ func (state *State) clickSettings(id gfx.ID) bool {
+@@ -712,6 +712,33 @@ func (state *State) clickSettings(id gfx.ID) bool {
  	}
  	changed := false
  	switch id {
@@ -3739,15 +3791,38 @@ index 19e14f3e..54473f3a 100644
  	case hitSidebarSettingsOpen:
  		state.openSidebarSettings()
  		return true
-@@ -831,6 +858,7 @@ var (
- 	settingsTabOrientationChoices  = [...]tabOrientation{tabsHorizontal, tabsVertical}
- 	settingsInterfaceChoices       = [...]bool{false, true}
- 	settingsTabDoubleClickChoices  = [...]tabDoubleClickAction{tabDoubleClickRename, tabDoubleClickDuplicate, tabDoubleClickClose, tabDoubleClickNone}
+@@ -829,17 +856,19 @@ func (state *State) applyTerminalScrollback() {
+ // The choices behind the General page's choice rows: a page Choice binds the
+ // value itself, so these are the values it offers.
+ var (
+-	settingsLanguageChoices        = [...]i18n.Language{i18n.English, i18n.Chinese, i18n.TraditionalChinese}
+-	settingsAppearanceChoices      = [...]appearanceMode{appearanceFollowSystem, appearancePinnedDark, appearancePinnedLight, appearanceCustom}
+-	settingsCornerChoices          = [...]cornerStyle{cornersRounded, cornersSquare}
+-	settingsToolbarPositionChoices = [...]terminalToolbarPosition{terminalToolbarLeft, terminalToolbarRight}
+-	settingsTabOrientationChoices  = [...]tabOrientation{tabsHorizontal, tabsVertical}
+-	settingsInterfaceChoices       = [...]bool{false, true}
+-	settingsTabDoubleClickChoices  = [...]tabDoubleClickAction{tabDoubleClickRename, tabDoubleClickDuplicate, tabDoubleClickClose, tabDoubleClickNone}
+-	settingsCloseChoices           = [...]closeAction{closeToTray, closeQuits}
+-	settingsKeepWindowsChoices     = [...]keepWindowsPolicy{keepWindowsAlways, keepWindowsNever, keepWindowsAsk}
+-	settingsRelaunchChoices        = [...]relaunchAction{relaunchRaise, relaunchNewWindow}
+-	settingsUpdateSourceChoices    = [...]update.Source{update.SourceOfficial, update.SourceCNB}
++	settingsLanguageChoices             = [...]i18n.Language{i18n.English, i18n.Chinese, i18n.TraditionalChinese}
++	settingsAppearanceChoices           = [...]appearanceMode{appearanceFollowSystem, appearancePinnedDark, appearancePinnedLight, appearanceCustom}
++	settingsCornerChoices               = [...]cornerStyle{cornersRounded, cornersSquare}
++	settingsToolbarPositionChoices      = [...]terminalToolbarPosition{terminalToolbarLeft, terminalToolbarRight}
++	settingsTabOrientationChoices       = [...]tabOrientation{tabsHorizontal, tabsVertical}
++	settingsInterfaceChoices            = [...]bool{false, true}
++	settingsTabDoubleClickChoices       = [...]tabDoubleClickAction{tabDoubleClickRename, tabDoubleClickDuplicate, tabDoubleClickClose, tabDoubleClickNone}
 +	settingsWindowBarDoubleClickChoices = [...]windowBarDoubleClickAction{windowBarDoubleClickTerminal, windowBarDoubleClickNewTab, windowBarDoubleClickNone}
- 	settingsCloseChoices           = [...]closeAction{closeToTray, closeQuits}
- 	settingsKeepWindowsChoices     = [...]keepWindowsPolicy{keepWindowsAlways, keepWindowsNever, keepWindowsAsk}
- 	settingsRelaunchChoices        = [...]relaunchAction{relaunchRaise, relaunchNewWindow}
-@@ -1099,6 +1127,12 @@ func (state *State) settingsKey(event gfx.KeyEvent) (gfx.EventResult, bool) {
++	settingsQuickQAChoices              = [...]quickQAMode{quickQAAuto, quickQAManual, quickQAOff}
++	settingsCloseChoices                = [...]closeAction{closeToTray, closeQuits}
++	settingsKeepWindowsChoices          = [...]keepWindowsPolicy{keepWindowsAlways, keepWindowsNever, keepWindowsAsk}
++	settingsRelaunchChoices             = [...]relaunchAction{relaunchRaise, relaunchNewWindow}
++	settingsUpdateSourceChoices         = [...]update.Source{update.SourceOfficial, update.SourceCNB}
+ )
+ 
+ // settingsUpdateSourceLabel names an update source for its choice row.
+@@ -1104,6 +1133,12 @@ func (state *State) settingsKey(event gfx.KeyEvent) (gfx.EventResult, bool) {
  		if result, handled := state.stepperKey(event, &state.filePreviewEdit, hitSettingsPreviewValue, state.commitFilePreviewEdit); handled {
  			return result, true
  		}
@@ -3760,10 +3835,39 @@ index 19e14f3e..54473f3a 100644
  	}
  	if state.settingsCategory == settingsTerminal {
  		if result, handled := state.stepperKey(event, &state.pasteLineDelayEdit, hitSettingsPasteLineDelayValue, state.commitPasteLineDelayEdit); handled {
-@@ -1146,3 +1180,32 @@ func (state *State) commitSSHPortEdit() {
- 		state.save()
+@@ -1188,3 +1223,61 @@ func (state *State) setAnimationsOff(off bool) {
+ 		document.invalidateWindows()
  	}
  }
++
++type quickQAMode string
++
++const (
++	quickQAAuto   quickQAMode = "auto"
++	quickQAManual quickQAMode = "manual"
++	quickQAOff    quickQAMode = "off"
++)
++
++func (mode quickQAMode) String() string { return string(mode) }
++
++func quickQAModeFromString(value string) quickQAMode {
++	switch mode := quickQAMode(value); mode {
++	case quickQAAuto, quickQAManual, quickQAOff:
++		return mode
++	}
++	return quickQAManual
++}
++
++func (state *State) settingsQuickQALabel(mode quickQAMode) string {
++	switch mode {
++	case quickQAAuto:
++		return "自动"
++	case quickQAOff:
++		return "不开启"
++	default:
++		return "手动"
++	}
++}
 +
 +type windowBarDoubleClickAction string
 +
@@ -3794,7 +3898,7 @@ index 19e14f3e..54473f3a 100644
 +	}
 +}
 diff --git a/internal/workbench/settings_nav.go b/internal/workbench/settings_nav.go
-index 679b5ab3..03cf7eb0 100644
+index a9cb017a..fac5b87f 100644
 --- a/internal/workbench/settings_nav.go
 +++ b/internal/workbench/settings_nav.go
 @@ -20,6 +20,7 @@ const (
@@ -3823,17 +3927,17 @@ index 679b5ab3..03cf7eb0 100644
  	case settingsAbout:
  		return state.messages.About.Title
  	}
-@@ -173,6 +178,9 @@ func (page *settingsPage) nav(width float32, searching bool) {
- 		page.navList.Children(func() {
+@@ -208,6 +213,9 @@ func (page *settingsPage) nav(width float32) {
+ 			}
  			ui.Column(c).Gap(settingsNavEntryGap).MarginSides(0, 0, 8, 0).Shrink(0).Children(func() {
  				for category := settingsCategory(0); category < settingsCategoryCount; category++ {
 +					if category == settingsMouseGestures {
 +						page.nextTooltip = "[自定义补丁] 全局智能鼠标手势：\n• 智能识别：按住右键滑动，自动区分全局界面与 SFTP 面板手势\n• 快捷操作：支持标签切换/新建/关闭、页面滚动及 SFTP 目录前进/后退/刷新\n• 轨迹与边缘：支持自定义轨迹样式及屏幕边缘滚轮快速切标签\n• 灵活控制：支持自定义映射与启停，智能防误触并保留原生右键菜单"
 +					}
- 					page.navEntry(hitSettingsCategoryList.At(int(category)), category.icon(), state.settingsCategoryName(category), !searching && category == state.settingsCategory)
+ 					page.navEntry(hitSettingsCategoryList.At(int(category)), category.icon(), state.settingsCategoryName(category), category == state.settingsCategory)
  				}
  			})
-@@ -205,6 +213,8 @@ func (state *State) revealSettingsCategory() {
+@@ -244,6 +252,8 @@ func (state *State) revealSettingsCategory() {
  // after the search box above it.
  func (page *settingsPage) navEntry(id gfx.ID, icon uint8, label string, active bool) {
  	c, pal := page.c, page.state.pal
@@ -3842,7 +3946,7 @@ index 679b5ab3..03cf7eb0 100644
  	hovered := page.canvas().Hovered() == id
  	foreground, background := pal.muted, gfx.Color{}
  	switch {
-@@ -213,10 +223,22 @@ func (page *settingsPage) navEntry(id gfx.ID, icon uint8, label string, active b
+@@ -252,10 +262,22 @@ func (page *settingsPage) navEntry(id gfx.ID, icon uint8, label string, active b
  	case hovered:
  		foreground, background = pal.text, pal.surfaceSoft
  	}
@@ -3872,18 +3976,22 @@ index 679b5ab3..03cf7eb0 100644
 +	}
  }
 diff --git a/internal/workbench/settings_paint.go b/internal/workbench/settings_paint.go
-index 866886a2..dde511f0 100644
+index ba434eca..b006fd24 100644
 --- a/internal/workbench/settings_paint.go
 +++ b/internal/workbench/settings_paint.go
-@@ -72,6 +72,7 @@ type settingsControl struct {
+@@ -72,8 +72,9 @@ type settingsControl struct {
  // methods inside it; every control they name is recorded in the state and painted
  // by paintSettingsControls after the page has ended.
  type settingsPage struct {
+-	state *State
+-	c     ui.C
 +	nextTooltip string
- 	state *State
- 	c     ui.C
++	state       *State
++	c           ui.C
  	// scroll is the column of groups, whose content height the wheel clamps to.
-@@ -311,6 +312,8 @@ func (page *settingsPage) header(title string, searching bool) {
+ 	scroll ui.Box
+ 	// width is the width of a group's card.
+@@ -294,6 +295,8 @@ func (page *settingsPage) header(title string) {
  		switch page.state.settingsCategory {
  		case settingsGeneral, settingsAppearance, settingsTerminal, settingsConnection, settingsFiles:
  			page.headerButtons(components.ButtonAction{ID: hitSettingsRestoreDefaults, Label: page.state.messages.SettingsRestoreDefaults, Variant: components.ButtonOutline})
@@ -3891,8 +3999,8 @@ index 866886a2..dde511f0 100644
 +			page.headerButtons(page.state.mouseGesturesHeaderButton())
  		case settingsShortcuts:
  			messages := page.state.messages
- 			page.headerButtons(
-@@ -355,6 +358,8 @@ func (state *State) paintSettingsCategory(page *settingsPage) {
+ 			hasGlobal := page.state.options.SetGlobalToggleShortcut != nil && page.state.globalToggleShortcut.Valid()
+@@ -339,6 +342,8 @@ func (state *State) paintSettingsCategory(page *settingsPage) {
  		state.paintMCPSettings(page)
  	case settingsShortcuts:
  		state.paintShortcutSettings(page)
@@ -3901,7 +4009,7 @@ index 866886a2..dde511f0 100644
  	case settingsAbout:
  		state.paintAboutSettings(page)
  	}
-@@ -379,6 +384,9 @@ func (state *State) paintGeneralSettings(page *settingsPage) {
+@@ -363,6 +368,9 @@ func (state *State) paintGeneralSettings(page *settingsPage) {
  				func() { state.chooseTerminalOnly(terminalOnly) }, nil)
  			settingsSelectRow(page, messages.SettingsTabDoubleClick, "", &state.tabDoubleClick, settingsTabDoubleClickChoices[:], state.settingsTabDoubleClickLabel, nil,
  				func() { state.save() })
@@ -3911,7 +4019,23 @@ index 866886a2..dde511f0 100644
  			page.toggleRow(messages.SettingsTabNumbers, "", state.tabNumbers, hitSettingsTabNumbers)
  			numberKey := state.tabNumberChoice()
  			settingsChoiceRow(page, messages.SettingsTabNumberKeys, messages.SettingsTabNumberKeysDescription, &numberKey, tabNumberChoices[:], state.tabNumberChoiceLabel,
-@@ -749,8 +757,17 @@ func (page *settingsPage) lineSlot(labelFor gfx.ID, label, description string, c
+@@ -500,6 +508,15 @@ func (state *State) paintTerminalTransparencySetting(page *settingsPage) {
+ func (state *State) paintTerminalSettings(page *settingsPage) {
+ 	messages := state.messages
+ 	page.groups(func() {
++		page.group("", func() {
++			qaKey := state.shortcuts.labels[shortcutCopyLastQA]
++			if qaKey == "" || qaKey == "—" {
++				qaKey = "未绑定"
++			}
++			page.nextTooltip = "[自定义补丁] 一键光速QA（终端命令与输出自动/快捷捕获）：\n• 自动：自动识别终端命令执行结束，将最近一条命令及完整输出（QA 格式）自动复制到剪贴板\n• 手动：保持后台记录，按下快捷键（" + qaKey + "）时手动复制最近一次 QA\n• 不开启：关闭 QA 功能，快捷键（" + qaKey + "）不触发复制"
++			settingsSelectRow(page, "一键光速QA", "", &state.quickQAMode, settingsQuickQAChoices[:], state.settingsQuickQALabel, nil,
++				func() { state.save() })
++		})
+ 		page.group(messages.Completion.Group, func() {
+ 			completion := state.completionMode()
+ 			settingsChoiceRow(page, messages.History.SuggestRow, messages.History.SuggestDescription, &completion, settingsCompletionChoices[:], state.settingsCompletionLabel,
+@@ -754,8 +771,17 @@ func (page *settingsPage) lineSlot(labelFor gfx.ID, label, description string, c
  	stacked := inner-gap-estimate < settingsWordsMin
  	var control ui.Box
  	var row ui.Box
@@ -3930,11 +4054,24 @@ index 866886a2..dde511f0 100644
  		ui.Paragraph(c, description, descLines).FontSize(metrics.FontSizeS).Color(pal.muted).LineHeight(15).MarginSides(1, 0, 0, 0)
  	}
  	slot := func(limit float32) {
+diff --git a/internal/workbench/settings_reset.go b/internal/workbench/settings_reset.go
+index ffa7cbba..d3ae1417 100644
+--- a/internal/workbench/settings_reset.go
++++ b/internal/workbench/settings_reset.go
+@@ -56,7 +56,7 @@ var (
+ 		},
+ 	}
+ 	terminalDefaults = settingsDefaults{fields: []string{
+-		"terminalOption", "terminal_font_size", "terminal_font_face", "terminal_font_family",
++		"terminalOption", "terminal_quick_qa", "terminal_font_size", "terminal_font_face", "terminal_font_family",
+ 		"terminal_font_main_weight", "terminal_font_bold_weight", "terminal_font_fallbacks", "terminal_ligatures_off",
+ 		"terminal_line_height", "terminal_line_height_percent", "terminal_padding", "terminal_gutter", "terminal_intense", "terminal_scrollback",
+ 		"terminal_scrollbar_size", "terminal_cursor", "terminal_cursor_program", "terminal_cursor_steady",
 diff --git a/internal/workbench/settings_search.go b/internal/workbench/settings_search.go
-index 6d13e227..dbe98726 100644
+index 6e26656b..68abf2c9 100644
 --- a/internal/workbench/settings_search.go
 +++ b/internal/workbench/settings_search.go
-@@ -154,6 +154,7 @@ func (state *State) eachSettingsEntry(add func(settingsEntry)) {
+@@ -188,6 +188,7 @@ func (state *State) eachSettingsEntry(add func(settingsEntry)) {
  	row(settingsGeneral, m.SettingsLanguage, "")
  	rowSearch(settingsGeneral, m.SettingsInterface, "", "terminal only minimal focus warp interface mode")
  	row(settingsGeneral, m.SettingsTabDoubleClick, "")
@@ -3943,10 +4080,10 @@ index 6d13e227..dbe98726 100644
  	row(settingsGeneral, m.SettingsTabNumberKeys, m.SettingsTabNumberKeysDescription)
  	row(settingsGeneral, m.SettingsOutputAlerts, m.SettingsOutputAlertsDescription)
 diff --git a/internal/workbench/sftp.go b/internal/workbench/sftp.go
-index 66ea6264..243a1dd2 100644
+index 3984f6f1..7d07a011 100644
 --- a/internal/workbench/sftp.go
 +++ b/internal/workbench/sftp.go
-@@ -209,6 +209,7 @@ type sftpView struct {
+@@ -213,6 +213,7 @@ type sftpView struct {
  	refreshStatus      string
  	dialog             sftpDialogKind
  	rename             *sftpInlineRename
@@ -3954,7 +4091,7 @@ index 66ea6264..243a1dd2 100644
  	dialogEditor       text.Editor
  	dialogEditor2      text.Editor
  	// dialogRows and dialogTexts are the dialog's page fields, the texts bound to the editors above.
-@@ -568,6 +569,16 @@ func (state *State) clickSFTP(id gfx.ID) {
+@@ -610,6 +611,16 @@ func (state *State) clickSFTP(id gfx.ID) {
  		state.showFilesPanel(session)
  		return
  	}
@@ -3971,7 +4108,7 @@ index 66ea6264..243a1dd2 100644
  	// The rail and the panel's title row both open the manager; only the control
  	// they paint differs.
  	if id == hitSFTPDetach || id == hitSFTPDetachPanel {
-@@ -610,6 +621,18 @@ func (state *State) clickSFTP(id gfx.ID) {
+@@ -652,6 +663,18 @@ func (state *State) clickSFTP(id gfx.ID) {
  		state.copySFTPCurrentPath(view)
  		return
  	}
@@ -3990,7 +4127,7 @@ index 66ea6264..243a1dd2 100644
  	if id == hitSFTPCopyFiles {
  		if _, err := state.copySFTPSelection(view); err != nil {
  			state.showActionError(state.messages.SFTPWindow.Title, err.Error())
-@@ -663,8 +686,18 @@ func (state *State) clickSFTP(id gfx.ID) {
+@@ -705,8 +728,14 @@ func (state *State) clickSFTP(id gfx.ID) {
  		view.forgetListings() // refresh means: trust nothing remembered
  		stopSFTPSearch(&view.sftpFolder)
  		state.listSFTP(view, view.path)
@@ -4001,15 +4138,11 @@ index 66ea6264..243a1dd2 100644
 +	case id == hitSFTPRoot && !view.busy:
 +		state.navigateSFTPDirectory(view, "/")
 +	case id == hitSFTPHome && !view.busy:
-+		home := session.startDirectory
-+		if home == "" {
-+			home = "."
-+		}
-+		state.navigateSFTPDirectory(view, home)
++		state.clickSFTPHome(session, view, false)
  	case id == hitSFTPDownload && !view.busy:
  		state.downloadSFTP(view)
  	case id == hitSFTPUpload && !view.busy:
-@@ -789,9 +822,16 @@ func (view *sftpView) startListingStatus(message string) {
+@@ -831,9 +860,16 @@ func (view *sftpView) startListingStatus(message string) {
  // line. A detached window shows counts beneath each pane instead, so its shared
  // line carries operation feedback and, when idle, the drag hint: a listing only
  // retires the message it started with.
@@ -4027,7 +4160,7 @@ index 66ea6264..243a1dd2 100644
  		return
  	}
  	if view.listingStatus != "" && view.status == view.listingStatus {
-@@ -1169,7 +1209,7 @@ func (state *State) openSFTPDirectoryNavigation(view *sftpView, remotePath strin
+@@ -1211,7 +1247,7 @@ func (state *State) openSFTPDirectoryNavigation(view *sftpView, remotePath strin
  		state.prefetchSFTPRefresh(view, key)
  		return
  	}
@@ -4036,7 +4169,7 @@ index 66ea6264..243a1dd2 100644
  		view.busy, view.operation, view.waiting = true, sftpclient.OperationList, key
  		view.waitingID, view.waitingNavigation = id, nav
  		view.startListingStatus(state.messages.SFTPLoading)
-@@ -1184,6 +1224,7 @@ func (view *sftpView) markPrefetching(key string, id uint64) {
+@@ -1226,6 +1262,7 @@ func (view *sftpView) markPrefetching(key string, id uint64) {
  		view.prefetching = make(map[string]uint64, 4)
  	}
  	view.prefetching[key] = id
@@ -4044,7 +4177,7 @@ index 66ea6264..243a1dd2 100644
  }
  
  // prefetchSFTP reads a folder before it is opened, so that the click that opens
-@@ -1272,6 +1313,9 @@ func (state *State) applySFTPListingNavigation(view *sftpView, remotePath string
+@@ -1314,6 +1351,9 @@ func (state *State) applySFTPListingNavigation(view *sftpView, remotePath string
  		return
  	}
  	if nav.id != 0 && nav.id != view.navigation.id {
@@ -4054,7 +4187,7 @@ index 66ea6264..243a1dd2 100644
  		return
  	}
  	changed := !sameDirectoryTreePath(false, view.path, remotePath)
-@@ -1332,10 +1376,10 @@ func (state *State) applySFTPListingNavigation(view *sftpView, remotePath string
+@@ -1374,10 +1414,10 @@ func (state *State) applySFTPListingNavigation(view *sftpView, remotePath string
  // if the user has meanwhile asked for it, and, if it is the folder on screen,
  // used to correct what the screen shows from an earlier reading.
  func (state *State) finishSFTPPrefetch(view *sftpView, result sftpclient.Result) {
@@ -4067,15 +4200,15 @@ index 66ea6264..243a1dd2 100644
  	if result.Err == nil && result.LinksPending && !result.FollowUp && !waited {
  		// Wait for the resolved follow-up before touching the cache, file list,
  		// or directory tree. Applying an unresolved background listing drops
-@@ -3171,6 +3215,7 @@ func (state *State) pumpSFTP(session *Session) {
- 	if view.worker == nil {
+@@ -3248,6 +3288,7 @@ func (state *State) pumpSFTP(session *Session) {
+ 		}
  		return
  	}
 +	state.watchSFTPBusyRecovery(view)
  	if !view.busy {
  		// A view that is ready again is what an interrupted upload or download
  		// was waiting for; its partial file is verified before it continues.
-@@ -3210,7 +3255,9 @@ func (state *State) pumpSFTP(session *Session) {
+@@ -3290,7 +3331,9 @@ func (state *State) pumpSFTP(session *Session) {
  				continue
  			}
  			if result.Background && result.FollowUp {
@@ -4086,7 +4219,7 @@ index 66ea6264..243a1dd2 100644
  					state.finishSFTPPrefetch(view, result)
  					continue
  				}
-@@ -3316,6 +3363,11 @@ func (state *State) pumpSFTP(session *Session) {
+@@ -3399,6 +3442,11 @@ func (state *State) pumpSFTP(session *Session) {
  				continue
  			}
  			if result.Operation == sftpclient.OperationMoveSelection {
@@ -4098,7 +4231,7 @@ index 66ea6264..243a1dd2 100644
  				if result.Err != nil {
  					detail := fmt.Sprintf(state.messages.SFTPErrorFmt, result.Err)
  					if errors.Is(result.Err, sftpclient.ErrCanceled) {
-@@ -3335,6 +3387,7 @@ func (state *State) pumpSFTP(session *Session) {
+@@ -3418,6 +3466,7 @@ func (state *State) pumpSFTP(session *Session) {
  				continue
  			}
  			if result.Operation == sftpclient.OperationRename && result.Err != nil {
@@ -4106,7 +4239,7 @@ index 66ea6264..243a1dd2 100644
  				if !view.moveAfterRename && !errors.Is(result.Err, sftpclient.ErrCanceled) {
  					state.fileOpenNotice(view.detached, state.messages.SFTPRename, state.formatSFTPError(result.Err), components.ToastError)
  				}
-@@ -3425,6 +3478,9 @@ func (state *State) pumpSFTP(session *Session) {
+@@ -3508,6 +3557,9 @@ func (state *State) pumpSFTP(session *Session) {
  						rows := prepareRemoteSFTPRows(nil, entries, encoding)
  						state.aiPost(func(*State) {
  							if seq != view.remoteSeq {
@@ -4116,7 +4249,7 @@ index 66ea6264..243a1dd2 100644
  								return
  							}
  							if view.followUpPath == result.Path && view.followUpEntries != nil {
-@@ -3454,6 +3510,7 @@ func (state *State) pumpSFTP(session *Session) {
+@@ -3537,6 +3589,7 @@ func (state *State) pumpSFTP(session *Session) {
  				view.refreshStatus = fmt.Sprintf(state.messages.SFTPDirectoryCreatedFmt, result.Path)
  				state.listSFTP(view, view.path)
  			case sftpclient.OperationRename:
@@ -4124,7 +4257,7 @@ index 66ea6264..243a1dd2 100644
  				view.forgetListings()
  				wasMove := view.moveAfterRename
  				targetDir := view.moveTargetDir
-@@ -3537,7 +3594,7 @@ func sftpTransfersActive(transfers []sftpclient.TransferSnapshot) bool {
+@@ -3620,7 +3673,7 @@ func sftpTransfersActive(transfers []sftpclient.TransferSnapshot) bool {
  // sftpModifiedLayout is the modification time both file lists show. The
  // columns measure this same layout, so a wider interface font or text size
  // cannot cut the time off.
@@ -4133,7 +4266,7 @@ index 66ea6264..243a1dd2 100644
  
  func prepareSFTPRows(rows []sftpRow, entries []sftpclient.Entry) []sftpRow {
  	if cap(rows) < len(entries) {
-@@ -3548,7 +3605,7 @@ func prepareSFTPRows(rows []sftpRow, entries []sftpclient.Entry) []sftpRow {
+@@ -3631,7 +3684,7 @@ func prepareSFTPRows(rows []sftpRow, entries []sftpclient.Entry) []sftpRow {
  	for index, entry := range entries {
  		size := formatBytes(entry.Size)
  		if entry.IsDir() {
@@ -4142,7 +4275,7 @@ index 66ea6264..243a1dd2 100644
  		}
  		icon, mono := sftpFileIcon(entry)
  		rows[index] = sftpRow{
-@@ -3750,6 +3807,9 @@ func (state *State) sftpKey(event gfx.KeyEvent) (gfx.EventResult, bool) {
+@@ -3833,6 +3886,9 @@ func (state *State) sftpKey(event gfx.KeyEvent) (gfx.EventResult, bool) {
  	if result, handled := state.sftpHistoryKey(event); handled {
  		return result, true
  	}
@@ -4152,7 +4285,7 @@ index 66ea6264..243a1dd2 100644
  	if result, handled := state.sftpPathKey(event); handled {
  		return result, true
  	}
-@@ -3890,6 +3950,13 @@ func (state *State) sftpRowPointer(event gfx.PointerEvent) (gfx.EventResult, boo
+@@ -3976,6 +4032,13 @@ func (state *State) sftpRowPointer(event gfx.PointerEvent) (gfx.EventResult, boo
  	if view.dialog != sftpDialogNone || index >= len(folder.shownRows()) || view.busy && !view.local {
  		return gfx.EventResult{Handled: true}, true
  	}
@@ -4166,7 +4299,7 @@ index 66ea6264..243a1dd2 100644
  	var preSelect []int
  	if event.Button == gfx.PointerButtonPrimary && !event.DoubleClick() && !folder.searching() &&
  		folder.rows[index].selected && event.Modifiers == 0 && selectedSFTPCount(view) > 1 {
-@@ -3943,10 +4010,18 @@ func (state *State) sftpRowPointer(event gfx.PointerEvent) (gfx.EventResult, boo
+@@ -4029,10 +4092,18 @@ func (state *State) sftpRowPointer(event gfx.PointerEvent) (gfx.EventResult, boo
  	}
  	view.cancelPanelDrag()
  	folder.selectRow(index, 0)
@@ -5370,10 +5503,10 @@ index 5db9382f..120360a6 100644
  	}
  	return result
 diff --git a/internal/workbench/sftp_columns_ui.go b/internal/workbench/sftp_columns_ui.go
-index 00c22342..88bc5ba1 100644
+index 79f1df50..3ace74a1 100644
 --- a/internal/workbench/sftp_columns_ui.go
 +++ b/internal/workbench/sftp_columns_ui.go
-@@ -35,6 +35,11 @@ func (state *State) sftpColumnLabel(key sftpColumnKey) string {
+@@ -42,6 +42,11 @@ func (state *State) sftpColumnLabel(key sftpColumnKey) string {
  		return state.messages.SFTPWindow.PropertiesGroup
  	case sftpColumnPermissions:
  		return state.messages.SFTPWindow.PropertiesPermissions
@@ -6001,7 +6134,7 @@ index a1be7e92..30f803ef 100644
  	}
  	canvas.PushLayer(tooltipLayer)
 diff --git a/internal/workbench/sftp_extra.go b/internal/workbench/sftp_extra.go
-index a553b38f..8a3e2fab 100644
+index b259db13..5b106133 100644
 --- a/internal/workbench/sftp_extra.go
 +++ b/internal/workbench/sftp_extra.go
 @@ -28,15 +28,22 @@ import (
@@ -6036,8 +6169,8 @@ index a553b38f..8a3e2fab 100644
  )
  
  var (
-@@ -67,6 +74,12 @@ var (
- 	hitSettingsDownloadAsk          = tree.ID(sftpHits, "settings-download-ask")
+@@ -68,6 +75,12 @@ var (
+ 	hitSettingsReceiveQuiet         = tree.ID(sftpHits, "settings-receive-quiet")
  	hitSettingsPreviewMinus         = tree.ID(sftpHits, "settings-preview-minus")
  	hitSettingsPreviewValue         = tree.ID(sftpHits, "settings-preview-value")
 +	hitSettingsSFTPMinWidthMinus    = tree.ID(sftpHits, "settings-sftp-min-width-minus")
@@ -6049,7 +6182,19 @@ index a553b38f..8a3e2fab 100644
  	hitSettingsPreviewPlus          = tree.ID(sftpHits, "settings-preview-plus")
  )
  
-@@ -436,12 +449,155 @@ func (state *State) settingsSFTPOpenModeLabel(mode sftpOpenMode) string {
+@@ -114,9 +127,9 @@ func (state *State) clickSFTPExtra(session *Session, view *sftpView, id gfx.ID)
+ 	case id == hitSFTPLocalStar:
+ 		sftpPlaceBrowser{owner: state, session: session, view: view}.toggleDirectoryFavorite(true)
+ 	case id == hitSFTPBookmarkList:
+-		sftpPlaceBrowser{owner: state, session: session, view: view}.openDirectoryPlaces(false)
++		state.openSFTPAddressHistoryDropdown(nil, session, view, false)
+ 	case id == hitSFTPLocalPlaces:
+-		sftpPlaceBrowser{owner: state, session: session, view: view}.openDirectoryPlaces(true)
++		state.openSFTPAddressHistoryDropdown(nil, session, view, true)
+ 	case id == hitSFTPBookmarkDismiss:
+ 		view.bookmarksOpen = false
+ 	case id == hitSFTPExtract && !view.busy && !view.extracting:
+@@ -437,12 +450,155 @@ func (state *State) settingsSFTPOpenModeLabel(mode sftpOpenMode) string {
  	return state.messages.Tools.FilesOpenWindow
  }
  
@@ -6205,9 +6350,9 @@ index a553b38f..8a3e2fab 100644
  			page.toggleRow(m.FilesTransferAutoOpen, "", !state.sftpTransferAutoOpenOff, hitSettingsTransferAutoOpen)
  			page.toggleRow(m.FilesClearCompleted, m.FilesClearCompletedDescription, state.sftpClearCompleted, hitSettingsClearCompleted)
  			page.toggleRow(m.FilesFollow, m.FilesFollowDescription, !state.sftpFollowOff, hitSettingsFollowToggle)
-@@ -494,6 +650,10 @@ func (state *State) paintFilesSettings(page *settingsPage) {
+@@ -500,6 +656,10 @@ func (state *State) paintFilesSettings(page *settingsPage) {
+ 				page.toggleRow(m.FilesReceiveQuiet, m.FilesReceiveQuietDescription, state.terminalReceiveQuiet, hitSettingsReceiveQuiet)
  			}
- 			page.actionRow(m.FilesDownloadDirectory, downloadDescription, false, downloadActions...)
  			page.toggleRow(m.FilesDownloadByHostDate, m.FilesDownloadByHostDateDescription, state.sftpDownloadByHostDate, hitSettingsDownloadByHostDate)
 +			page.nextTooltip = "[自定义补丁] 配置 SFTP 中「复制 WEB 路径」功能拼接的网址前缀：\n• 右键菜单「复制WEB路径」：将前缀与选中文件/目录路径拼接为完整 URL\n• 顶部工具栏「复制 WEB 路径」：已选时仅复制选中项，未选时自动全选当前目录后复制\n• 路径中的中文和特殊字符会自动进行 URL 编码"
 +			page.lineWith("自定义 WEB 路径", "右键“复制WEB路径”时拼接的网址前缀", 260, func() {
@@ -6216,7 +6361,7 @@ index a553b38f..8a3e2fab 100644
  			settingsChoiceRow(page, m.FilesParallel, "", &state.sftpParallel, settingsParallelChoices[:], state.settingsParallelLabel,
  				func() { state.applySFTPSettings(); state.save() }, nil)
  			page.toggleRow(m.FilesKeepTimes, m.FilesKeepTimesDescription, !state.sftpKeepTimesOff, hitSettingsKeepTimesToggle)
-@@ -514,6 +674,18 @@ func (state *State) clickFilesSettings(id gfx.ID) bool {
+@@ -520,6 +680,18 @@ func (state *State) clickFilesSettings(id gfx.ID) bool {
  		state.stepFilePreview(1)
  	case hitSettingsPreviewValue:
  		state.beginFilePreviewEdit()
@@ -6235,7 +6380,7 @@ index a553b38f..8a3e2fab 100644
  	case hitSettingsPanelAutoOpen:
  		state.sftpPanelAutoOpen = !state.sftpPanelAutoOpen
  		state.save()
-@@ -685,15 +857,28 @@ func (state *State) restoreSFTPSettings(saved savedState) {
+@@ -695,6 +867,11 @@ func (state *State) restoreSFTPSettings(saved savedState) {
  	state.sftpRenameOnClick = saved.SFTPRenameOnClick
  	state.sftpShowHidden = !saved.SFTPHiddenOff
  	state.sftpLocalShowHidden = saved.SFTPLocalShowHidden
@@ -6247,12 +6392,17 @@ index a553b38f..8a3e2fab 100644
  	if saved.SFTPPanelWidth >= layoutcore.MinContextWidth && saved.SFTPPanelWidth <= layoutcore.MaxContextWidth {
  		state.sftpPanelWidth = saved.SFTPPanelWidth
  	}
- 	state.sftpColumns = restoreSFTPColumnPreferences(saved.SFTPColumns)
- 	state.sftpDownloadDirectory = restoreSFTPDownloadDirectory(saved.SFTPDownloadDirectory)
+@@ -704,6 +881,7 @@ func (state *State) restoreSFTPSettings(saved savedState) {
+ 	// cleared (or never set) cannot leave terminal receives unasked.
+ 	state.terminalReceiveQuiet = saved.TerminalReceiveQuiet && state.sftpDownloadDirectory != ""
  	state.sftpDownloadByHostDate = saved.SFTPDownloadByHostDate
 +	state.sftpWebBaseURL = saved.SFTPWebBaseURL
  	if saved.SFTPTransferFilter >= transferFilterAll && saved.SFTPTransferFilter < transferFilterCount {
  		state.transfers.filter = saved.SFTPTransferFilter
+ 	}
+@@ -711,6 +889,13 @@ func (state *State) restoreSFTPSettings(saved savedState) {
+ 	if state.sftpDefaultSort < 0 || state.sftpDefaultSort >= len(sftpDefaultOrders) {
+ 		state.sftpDefaultSort = 0
  	}
 +	state.topTransfer.hasPos = saved.SFTPTopTransferHasPos
 +	if saved.SFTPTopTransferHasPos {
@@ -6264,7 +6414,7 @@ index a553b38f..8a3e2fab 100644
  	state.sftpWindowOrder = sftpWindowOrderFromString(saved.SFTPWindowOrder)
  	state.sftpOpenMode = sftpOpenModeFromString(saved.SFTPOpenMode)
  	state.filePreviewMB = normalizeFilePreviewMB(saved.FilePreviewMB)
-@@ -768,4 +953,4 @@ func validSFTPDownloadDirectory(value string) bool {
+@@ -785,4 +970,4 @@ func validSFTPDownloadDirectory(value string) bool {
  
  // DefaultSFTPParallel is how many transfers the file panel runs at once until
  // the user says otherwise.
@@ -6285,10 +6435,23 @@ index 8db23541..884b58d9 100644
  		return nil
  	}
 diff --git a/internal/workbench/sftp_history.go b/internal/workbench/sftp_history.go
-index 6c3d8fb0..aef3a11f 100644
+index 85fac2c0..709e25dc 100644
 --- a/internal/workbench/sftp_history.go
 +++ b/internal/workbench/sftp_history.go
-@@ -130,6 +130,7 @@ func (state *State) beginSFTPNavigation(view *sftpView, local bool, directory st
+@@ -11,7 +11,11 @@ import (
+ 	"motty/internal/sshconn"
+ )
+ 
+-const maxSFTPHistory, maxSFTPRecent = 50, 10
++const (
++	maxSFTPHistory        = 1000
++	maxSFTPRecent         = 1000
++	maxSFTPAddressHistory = 1000
++)
+ 
+ var (
+ 	hitSFTPHistoryBack       = tree.ID(sftpHits, "history-back")
+@@ -130,6 +134,7 @@ func (state *State) beginSFTPNavigation(view *sftpView, local bool, directory st
  		view.remoteSeq++
  		view.preparingID = 0
  		view.preparingPath, view.followUpPath, view.followUpEntries = "", "", nil
@@ -6296,10 +6459,35 @@ index 6c3d8fb0..aef3a11f 100644
  	}
  	return nav
  }
-@@ -227,6 +228,10 @@ func (state *State) finishSFTPNavigation(view *sftpView, local bool, place sftpP
+@@ -163,6 +168,19 @@ func (history *sftpHistory) touch(directory string) {
+ 	}
+ }
+ 
++func recordSFTPPathHistory(list *[]string, directory string) {
++	if list == nil || directory == "" {
++		return
++	}
++	if i := slices.Index(*list, directory); i >= 0 {
++		*list = slices.Delete(*list, i, i+1)
++	}
++	*list = append([]string{directory}, *list...)
++	if len(*list) > maxSFTPAddressHistory {
++		*list = (*list)[:maxSFTPAddressHistory]
++	}
++}
++
+ // Called only after acceptance guards, before replacing the outgoing rows.
+ func (folder *sftpFolder) acceptNavigation(directory string, nav sftpNavigation) (sftpPlace, bool) {
+ 	folder.stopSizeCalculation()
+@@ -227,6 +245,15 @@ func (state *State) finishSFTPNavigation(view *sftpView, local bool, place sftpP
  	if local {
  		folder = &view.lfolder
  	}
++	if folder != nil && folder.path != "" {
++		state.recordSFTPAddressVisit(nil, view, local, folder.path)
++	} else if nav.path != "" {
++		state.recordSFTPAddressVisit(nil, view, local, nav.path)
++	}
 +	if state.sftpAutoFitEnabled() {
 +		state.sftpColumnWidthsChosen = false
 +		state.sftpColumnReorder.autoFitReady = false
@@ -6307,7 +6495,7 @@ index 6c3d8fb0..aef3a11f 100644
  	if restore {
  		folder.restorePlace(place)
  	}
-@@ -258,6 +263,59 @@ func (folder *sftpFolder) historyTarget(delta int) (int, bool) {
+@@ -258,6 +285,59 @@ func (folder *sftpFolder) historyTarget(delta int) (int, bool) {
  	return index, index >= 0 && index < len(h.entries)
  }
  
@@ -6470,10 +6658,10 @@ index 00000000..27b2a74f
 +	state.refreshSFTPDirectory(view, view.path)
 +}
 diff --git a/internal/workbench/sftp_local.go b/internal/workbench/sftp_local.go
-index 1531312e..29b093ec 100644
+index c1cfb337..ae2c7aac 100644
 --- a/internal/workbench/sftp_local.go
 +++ b/internal/workbench/sftp_local.go
-@@ -447,10 +447,22 @@ func (state *State) clickSFTPLocal(session *Session, view *sftpView, id gfx.ID)
+@@ -448,10 +448,20 @@ func (state *State) clickSFTPLocal(session *Session, view *sftpView, id gfx.ID)
  	case id == hitSFTPRefresh:
  		stopSFTPSearch(folder)
  		state.listLocal(view, folder.path)
@@ -6490,12 +6678,107 @@ index 1531312e..29b093ec 100644
 +		}
 +		state.navigateLocalDirectory(view, root)
 +	case id == hitSFTPHome:
-+		if home := localHome(); home != "" {
-+			state.navigateLocalDirectory(view, home)
-+		}
++		state.clickSFTPHome(nil, view, true)
  	case id == hitSFTPNewFile:
  		state.openSFTPDialog(view, sftpDialogCreateFile)
  	case id == hitSFTPNewDirectory:
+diff --git a/internal/workbench/sftp_locations.go b/internal/workbench/sftp_locations.go
+index 5f2601d1..f568ace2 100644
+--- a/internal/workbench/sftp_locations.go
++++ b/internal/workbench/sftp_locations.go
+@@ -265,88 +265,9 @@ func (w sftpPlaceBrowser) clickDirectoryPlace(id gfx.ID) {
+ // common folders and drives. The rows carry the identities the browser's click
+ // handler dispatches, and the remove buttons are trailing controls that do not
+ // choose their row.
++// declareDirectoryPlaces declares the places menu under the address bar as a
++// page popover rather than a second modal layer: clicking outside or pressing
++// Escape dismisses it through the normal popup layer.
+ func (w sftpPlaceBrowser) declareDirectoryPlaces(c ui.C, anchor ui.Box) {
+-	m := w.owner.messages.SFTPWindow
+-	local := w.view.places.local
+-	marks := w.directoryFavorites()
+-	count := len(marks)
+-	if local {
+-		count = len(w.owner.sftpLocalBookmarks)
+-	}
+-	label, glyph := m.FavoriteAdd, uint8(iconStar)
+-	if w.directoryFavorite(local) {
+-		label, glyph = m.FavoriteRemove, iconStarSolid
+-	}
+-	ui.Menu(c, anchor, &w.view.bookmarksOpen, func(menu *ui.MenuItems) {
+-		item := menu.Item(label).Icon(lucideIcons[glyph]).
+-			Disabled(w.folder(local).path == "" || local && w.localBusy() || !local && (w.view.busy || !w.connected() || w.session.host.CatalogID == ""))
+-		if item.Clicked() {
+-			c.After(func() { w.clickDirectoryPlace(hitSFTPBookmarkNew) })
+-		}
+-		menu.Separator()
+-		menu.Label(m.DirectoryFavorites)
+-		if count == 0 {
+-			menu.Item(w.owner.messages.Tools.BookmarksEmpty).Disabled(true)
+-		}
+-		for index := range count {
+-			id, remove, directory := hitSFTPBookmarkItemList.At(index), hitSFTPBookmarkRemoveList.At(index), ""
+-			if local {
+-				id, remove, directory = sftpLocalFavorites.At(index), sftpLocalFavoriteRemove.At(index), w.owner.sftpLocalBookmarks[index]
+-			} else {
+-				directory = marks[index].path
+-			}
+-			row := menu.Item(directory).Icon(lucideIcons[iconFolderOpen]).
+-				Disabled(w.navigationBusy() || !local && !w.connected())
+-			row.Trailing(24, func(canvas *gfx.Canvas, bounds gfx.Rect, theme gfx.Theme) {
+-				w.owner.paintIconButton(canvas, remove, iconClose, bounds, w.owner.messages.Tools.BookmarkRemove, false, iconButtonQuiet, w.owner.pal.surface)
+-			})
+-			if row.Clicked() {
+-				c.After(func() { w.clickDirectoryPlace(id) })
+-			}
+-		}
+-		if local {
+-			lastKind := sftpLocalPlaceKind(255)
+-			for index, place := range w.view.places.locations {
+-				kind := localPlaceHome
+-				if place.kind == localPlaceDrive {
+-					kind = localPlaceDrive
+-				}
+-				if kind != lastKind {
+-					menu.Separator()
+-					heading := m.CommonFolders
+-					if kind == localPlaceDrive {
+-						heading = m.LocalDrives
+-					}
+-					menu.Label(heading)
+-					lastKind = kind
+-				}
+-				label, glyph := place.path, uint8(iconHardDrive)
+-				switch place.kind {
+-				case localPlaceHome:
+-					label, glyph = m.LocalHome, uint8(iconFolderOpen)
+-				case localPlaceDesktop:
+-					label, glyph = m.LocalDesktop, uint8(iconDesktop)
+-				case localPlaceDownloads:
+-					label, glyph = m.LocalDownloads, uint8(iconDownload)
+-				case localPlaceDocuments:
+-					label, glyph = m.LocalDocuments, uint8(iconFile)
+-				case localPlacePictures:
+-					label, glyph = m.LocalPictures, uint8(iconFolderOpen)
+-				case localPlaceMusic:
+-					label, glyph = m.LocalMusic, uint8(iconFolderOpen)
+-				case localPlaceVideos:
+-					label, glyph = m.LocalVideos, uint8(iconFilm)
+-				case localPlaceMovies:
+-					label, glyph = m.LocalMovies, uint8(iconFilm)
+-				case localPlaceApplications:
+-					label, glyph = m.LocalApplications, uint8(iconHome)
+-				}
+-				id := sftpLocalPlaces.At(index)
+-				row := menu.Item(label).Icon(lucideIcons[glyph]).Disabled(w.navigationBusy())
+-				if row.Clicked() {
+-					c.After(func() { w.clickDirectoryPlace(id) })
+-				}
+-			}
+-		}
+-	})
++	w.declareEnhancedDirectoryPlaces(c, anchor)
+ }
 diff --git a/internal/workbench/sftp_marquee.go b/internal/workbench/sftp_marquee.go
 new file mode 100644
 index 00000000..49030f09
@@ -7107,7 +7390,7 @@ index 00000000..49030f09
 +	m.paintSelectionBadge(canvas, w.pal, folder, w.ui.bounds)
 +}
 diff --git a/internal/workbench/sftp_menu.go b/internal/workbench/sftp_menu.go
-index 907137a8..c32ef11d 100644
+index 1cf45824..7684fc92 100644
 --- a/internal/workbench/sftp_menu.go
 +++ b/internal/workbench/sftp_menu.go
 @@ -16,27 +16,35 @@ var sftpMenuHits = tree.Feature("sftp-menu")
@@ -7356,7 +7639,7 @@ index 907137a8..c32ef11d 100644
  	icon := func(kind uint8) gfx.Icon { return lucideIcons[kind] }
  	var rows menuRows
  	if one {
-@@ -264,10 +403,11 @@ func (state *State) sftpMenuRows(session *Session, view *sftpView) menuRows {
+@@ -267,10 +406,11 @@ func (state *State) sftpMenuRows(session *Session, view *sftpView) menuRows {
  		}
  	}
  	paste := state.sftpPasteReady(view)
@@ -7369,7 +7652,7 @@ index 907137a8..c32ef11d 100644
  	} else if view.active().path != "" {
  		rows.add(components.ContextMenuItem{ID: hitSFTPCopyCurrentPath, Label: messages.SFTPWindow.CopyCurrentPath, Icon: icon(iconCopy)})
  	}
-@@ -290,13 +430,28 @@ func (state *State) sftpMenuRows(session *Session, view *sftpView) menuRows {
+@@ -293,13 +433,28 @@ func (state *State) sftpMenuRows(session *Session, view *sftpView) menuRows {
  
  // chooseSFTPMenu runs a choice of the menu, which closed with it.
  func (state *State) chooseSFTPMenu(id gfx.ID) {
@@ -7401,6 +7684,956 @@ index 907137a8..c32ef11d 100644
  func sftpLinkJumpable(entry sftpclient.Entry) bool {
  	return entry.IsLink() && !entry.LinkBroken && entry.LinkTarget != ""
  }
+diff --git a/internal/workbench/sftp_nav_enhance.go b/internal/workbench/sftp_nav_enhance.go
+new file mode 100644
+index 00000000..fa18a8d6
+--- /dev/null
++++ b/internal/workbench/sftp_nav_enhance.go
+@@ -0,0 +1,944 @@
++package workbench
++
++import (
++	"math"
++	"path"
++	"path/filepath"
++	"runtime"
++	"slices"
++	"strings"
++	"time"
++
++	"github.com/vivaui/viva/components"
++	"github.com/vivaui/viva/gfx"
++	"github.com/vivaui/viva/text"
++	"github.com/vivaui/viva/ui"
++)
++
++const (
++	sftpHomeDoubleClickDelay = 100 * time.Millisecond
++	sftpBookmarkDragMinMove  = 4.0
++	sftpBookmarkRowHeight    = float32(30)
++)
++
++var (
++	sftpNavEnhanceHits    = tree.Feature("sftp-nav-enhance")
++	hitSFTPPlacesPopScope = tree.ID(sftpNavEnhanceHits, "places-pop-scope")
++	hitSFTPAddrHistScope  = tree.ID(sftpNavEnhanceHits, "addr-hist-scope")
++	hitSFTPAddrHistDismiss = tree.ID(sftpNavEnhanceHits, "addr-hist-dismiss")
++	hitSFTPAddrHistItem   = tree.Sub(sftpNavEnhanceHits, tree.Name("addr-hist-item"))
++	hitSFTPAddrHistRemove = tree.Sub(sftpNavEnhanceHits, tree.Name("addr-hist-remove"))
++)
++
++type sftpHomeClickPending struct {
++	timer          *time.Timer
++	seq            uint64
++	lastDownAt     time.Time
++	view           *sftpView
++	local          bool
++	handledPointer bool
++}
++
++type sftpBookmarkDragState struct {
++	armed         bool
++	dragging      bool
++	suppressClick bool
++	local         bool
++	view          *sftpView
++	window        *sftpWindow
++	fromIndex     int
++	insertIndex   int
++	count         int
++	startX        float32
++	startY        float32
++	currentY      float32
++}
++
++type sftpAddressHistoryDropdown struct {
++	open   bool
++	local  bool
++	view   *sftpView
++	window *sftpWindow
++}
++
++type sftpNavEnhanceState struct {
++	homeClick    sftpHomeClickPending
++	bookmarkDrag sftpBookmarkDragState
++	addrHistory  sftpAddressHistoryDropdown
++	remotePaths  map[string][]string
++	localPaths   []string
++}
++
++func (state *State) cancelSFTPHomeClickTimer() {
++	hc := &state.sftpNav.homeClick
++	hc.seq++
++	if hc.timer != nil {
++		hc.timer.Stop()
++		hc.timer = nil
++	}
++}
++
++func (state *State) consumeSFTPHomePointerClick() bool {
++	if state.sftpNav.homeClick.handledPointer {
++		state.sftpNav.homeClick.handledPointer = false
++		return true
++	}
++	return false
++}
++
++func (state *State) activeSFTPSessionAndView(w *sftpWindow) (*Session, *sftpView) {
++	if w != nil {
++		return &w.session, w.view
++	}
++	session, ok := state.sessionByIDPointer(state.activeSessionID)
++	if !ok || session.files == nil {
++		return nil, nil
++	}
++	return session, session.files
++}
++
++func (state *State) resolveSFTPUserHome(session *Session) string {
++	if session != nil && session.term != nil {
++		if home := strings.TrimSpace(session.term.reportedHome); home != "" && strings.HasPrefix(home, "/") {
++			return path.Clean(home)
++		}
++	}
++	return "."
++}
++
++func (state *State) navigateSFTPUserHome(session *Session, view *sftpView, local bool) {
++	if view == nil {
++		return
++	}
++	if local {
++		if home := localHome(); home != "" {
++			state.navigateLocalDirectory(view, home)
++		}
++		return
++	}
++	if view.busy {
++		return
++	}
++	if session == nil {
++		session, _ = state.activeSFTPSessionAndView(view.detached)
++	}
++	state.navigateSFTPDirectory(view, state.resolveSFTPUserHome(session))
++}
++
++func (state *State) navigateSFTPFirstBookmark(session *Session, view *sftpView, local bool) {
++	if view == nil {
++		return
++	}
++	if session == nil {
++		session, _ = state.activeSFTPSessionAndView(view.detached)
++	}
++	if session == nil {
++		return
++	}
++	places := sftpPlaceBrowser{owner: state, session: session, view: view}
++	if local {
++		if len(state.sftpLocalBookmarks) == 0 {
++			state.fileOpenNotice(view.detached, state.messages.SFTPWindow.DirectoryFavorites, state.messages.Tools.BookmarksEmpty, components.ToastError)
++			return
++		}
++		places.navigate(true, state.sftpLocalBookmarks[0])
++		return
++	}
++	marks := places.directoryFavorites()
++	if len(marks) == 0 {
++		state.fileOpenNotice(view.detached, state.messages.SFTPWindow.DirectoryFavorites, state.messages.Tools.BookmarksEmpty, components.ToastError)
++		return
++	}
++	places.navigate(false, marks[0].path)
++}
++
++func (state *State) clickSFTPHome(session *Session, view *sftpView, local bool) {
++	if state.consumeSFTPHomePointerClick() {
++		return
++	}
++	state.navigateSFTPUserHome(session, view, local)
++}
++
++func (state *State) cancelSFTPBookmarkDrag() {
++	d := &state.sftpNav.bookmarkDrag
++	d.armed = false
++	d.dragging = false
++}
++
++func (state *State) consumeBookmarkDragSuppress() bool {
++	if state.sftpNav.bookmarkDrag.suppressClick {
++		state.sftpNav.bookmarkDrag.suppressClick = false
++		return true
++	}
++	return false
++}
++
++func (state *State) reorderSFTPBookmarks(session *Session, local bool, fromIndex, insertIndex int) {
++	if local {
++		list := state.sftpLocalBookmarks
++		n := len(list)
++		if fromIndex < 0 || fromIndex >= n {
++			return
++		}
++		target := insertIndex
++		if target > fromIndex {
++			target--
++		}
++		if target < 0 {
++			target = 0
++		}
++		if target >= n {
++			target = n - 1
++		}
++		if target == fromIndex {
++			return
++		}
++		item := list[fromIndex]
++		list = slices.Delete(list, fromIndex, fromIndex+1)
++		list = slices.Insert(list, target, item)
++		state.sftpLocalBookmarks = list
++		state.save()
++		return
++	}
++	if session == nil {
++		return
++	}
++	hostID := session.host.CatalogID
++	var slots []int
++	for i, b := range state.sftpBookmarks {
++		if b.host == hostID && !b.shared && b.local == "" && b.name == "" {
++			slots = append(slots, i)
++		}
++	}
++	n := len(slots)
++	if fromIndex < 0 || fromIndex >= n {
++		return
++	}
++	target := insertIndex
++	if target > fromIndex {
++		target--
++	}
++	if target < 0 {
++		target = 0
++	}
++	if target >= n {
++		target = n - 1
++	}
++	if target == fromIndex {
++		return
++	}
++	reordered := make([]sftpBookmark, n)
++	for i, idx := range slots {
++		reordered[i] = state.sftpBookmarks[idx]
++	}
++	item := reordered[fromIndex]
++	reordered = slices.Delete(reordered, fromIndex, fromIndex+1)
++	reordered = slices.Insert(reordered, target, item)
++	for i, idx := range slots {
++		state.sftpBookmarks[idx] = reordered[i]
++	}
++	state.save()
++}
++
++func (state *State) handleSFTPAddrHistoryPointer(w *sftpWindow, event gfx.PointerEvent) gfx.EventResult {
++	session, view := state.activeSFTPSessionAndView(w)
++	if session == nil || view == nil {
++		return gfx.EventResult{}
++	}
++	if ah := &state.sftpNav.addrHistory; ah.open && ah.window == w && ah.view == view && event.Kind == gfx.PointerDown {
++		_, inItem := event.Target.In(hitSFTPAddrHistItem)
++		_, inRemove := event.Target.In(hitSFTPAddrHistRemove)
++		inList := event.Target == hitSFTPAddrHistScope || inItem || inRemove
++		if event.Button == gfx.PointerButtonSecondary && !inList {
++			ah.open = false
++			return gfx.EventResult{Repaint: true}
++		}
++		if event.Button == gfx.PointerButtonPrimary && !inList {
++			ah.open = false
++			if event.Target == hitSFTPBookmarkList || event.Target == hitSFTPLocalPlaces {
++				return gfx.EventResult{Handled: true, Repaint: true}
++			}
++			return gfx.EventResult{Repaint: true}
++		}
++	}
++	// 0. 历史记录下拉列表：左键单击即刻跳转或移除
++	if ah := &state.sftpNav.addrHistory; ah.open && ah.window == w && ah.view == view && event.Kind == gfx.PointerDown && event.Button == gfx.PointerButtonPrimary {
++		local := ah.local
++		entries := state.addressHistoryEntries(session, view, local)
++		if idx, ok := event.Target.In(hitSFTPAddrHistRemove); ok && idx >= 0 && idx < len(entries) {
++			state.removeAddressHistoryEntry(session, view, local, entries[idx])
++			return gfx.EventResult{Handled: true, Repaint: true}
++		}
++		if idx, ok := event.Target.In(hitSFTPAddrHistItem); ok && idx >= 0 && idx < len(entries) {
++			rowDisabled := !local && (view.busy || session == nil || !sftpPlaceBrowser{owner: state, session: session, view: view}.connected())
++			if !rowDisabled {
++				ah.open = false
++				targetPath := entries[idx]
++				if session != nil {
++					sftpPlaceBrowser{owner: state, session: session, view: view}.navigate(local, targetPath)
++				} else if local {
++					state.navigateLocalDirectory(view, targetPath)
++				} else {
++					state.navigateSFTPDirectory(view, targetPath)
++				}
++			}
++			return gfx.EventResult{Handled: true, Repaint: true}
++		}
++	}
++
++	return gfx.EventResult{}
++}
++
++func (state *State) handleSFTPNavEnhancePointer(w *sftpWindow, event gfx.PointerEvent) gfx.EventResult {
++	session, view := state.activeSFTPSessionAndView(w)
++	if session == nil || view == nil {
++		return gfx.EventResult{}
++	}
++
++	// 0. 地址栏左键双击：自动全选完整路径文字（覆盖侧边栏与独立窗口双侧）
++	if event.Kind == gfx.PointerDown && event.Button == gfx.PointerButtonPrimary && event.ClickCount == 2 {
++		if w == nil && event.Target == hitSFTPPath {
++			folder := view.active()
++			if state.sftpPathVisible(folder) && (view.local || !view.busy) {
++				ed := folder.pathInput()
++				ed.SetSelection(text.Range{Start: 0, End: len([]rune(ed.String()))})
++				return gfx.EventResult{Handled: true, Repaint: true, Focus: hitSFTPPath, FocusVisible: true}
++			}
++		}
++		if w != nil {
++			for side, id := range sftpWindowPath {
++				if event.Target == id {
++					local := side == 0
++					folder := w.folder(local)
++					if state.sftpPathVisible(folder) && (local || !view.busy) {
++						w.activeLocal, w.view.local = local, local
++						ed := folder.pathInput()
++						ed.SetSelection(text.Range{Start: 0, End: len([]rune(ed.String()))})
++						return gfx.EventResult{Handled: true, Repaint: true, Focus: id, FocusVisible: true}
++					}
++				}
++			}
++		}
++	}
++
++	// 1. 主页图标：区分单击（100ms 延迟确认）与双击（直达首个收藏）
++	if w == nil && event.Target == hitSFTPHome && event.Kind == gfx.PointerDown && event.Button == gfx.PointerButtonPrimary {
++		if !view.local && view.busy {
++			return gfx.EventResult{}
++		}
++		hc := &state.sftpNav.homeClick
++		hc.handledPointer = true
++		now := time.Now()
++		isDouble := event.ClickCount >= 2 || (hc.timer != nil && now.Sub(hc.lastDownAt) <= sftpHomeDoubleClickDelay)
++		hc.lastDownAt = now
++		if isDouble {
++			state.cancelSFTPHomeClickTimer()
++			state.navigateSFTPFirstBookmark(session, view, view.local)
++			return gfx.EventResult{Handled: true, Repaint: true}
++		}
++		state.cancelSFTPHomeClickTimer()
++		seq := hc.seq
++		local := view.local
++		targetView := view
++		hc.view = targetView
++		hc.local = local
++		hc.timer = time.AfterFunc(sftpHomeDoubleClickDelay, func() {
++			state.aiPost(func(state *State) {
++				if state.closed || state.sftpNav.homeClick.seq != seq {
++					return
++				}
++				state.sftpNav.homeClick.timer = nil
++				sess, curView := state.activeSFTPSessionAndView(nil)
++				if curView != targetView {
++					return
++				}
++				state.navigateSFTPUserHome(sess, targetView, local)
++				if state.options.Invalidate != nil {
++					state.options.Invalidate()
++				}
++			})
++		})
++		return gfx.EventResult{Handled: true}
++	}
++
++	// 2. 右键收藏夹图标：打开收藏夹下拉菜单
++	if event.Kind == gfx.PointerDown && event.Button == gfx.PointerButtonSecondary {
++		switch event.Target {
++		case hitSFTPBookmarkToggle:
++			state.sftpNav.addrHistory.open = false
++			sftpPlaceBrowser{owner: state, session: session, view: view}.openDirectoryPlaces(false)
++			return gfx.EventResult{Handled: true, Repaint: true}
++		case hitSFTPLocalStar:
++			state.sftpNav.addrHistory.open = false
++			sftpPlaceBrowser{owner: state, session: session, view: view}.openDirectoryPlaces(true)
++			return gfx.EventResult{Handled: true, Repaint: true}
++		}
++	}
++
++	// 3. 收藏夹列表即时拖拽排序（0ms 延迟 + 4px 位移防误触）
++	d := &state.sftpNav.bookmarkDrag
++	if view.bookmarksOpen {
++		if event.Kind == gfx.PointerDown {
++			_, inRemote := event.Target.In(hitSFTPBookmarkItemList)
++			_, inLocal := event.Target.In(sftpLocalFavorites)
++			inPop := event.Target == hitSFTPPlacesPopScope || event.Target.Scope() == hitSFTPPlacesPopScope.Scope() || event.Target == hitSFTPBookmarkNew || inRemote || inLocal
++			if !inPop {
++				view.bookmarksOpen = false
++				return gfx.EventResult{Repaint: true}
++			}
++		}
++		if event.Kind == gfx.PointerDown && event.Button == gfx.PointerButtonPrimary {
++			var idx int
++			var ok bool
++			var isLocal bool
++			if view.places.local {
++				idx, ok = event.Target.In(sftpLocalFavorites)
++				isLocal = true
++			} else {
++				idx, ok = event.Target.In(hitSFTPBookmarkItemList)
++				isLocal = false
++			}
++			if ok {
++				count := len(state.sftpLocalBookmarks)
++				if !isLocal {
++					count = len(sftpPlaceBrowser{owner: state, session: session, view: view}.directoryFavorites())
++				}
++				if idx >= 0 && idx < count && count > 1 {
++					state.cancelSFTPBookmarkDrag()
++					d.armed = true
++					d.dragging = false
++					d.suppressClick = false
++					d.local = isLocal
++					d.view = view
++					d.window = w
++					d.fromIndex = idx
++					d.insertIndex = idx
++					d.count = count
++					d.startX = event.X
++					d.startY = event.Y
++					d.currentY = event.Y
++				}
++			}
++		} else if event.Kind == gfx.PointerMove && (d.armed || d.dragging) && d.window == w {
++			d.currentY = event.Y
++			if !d.dragging {
++				if math.Hypot(float64(event.X-d.startX), float64(event.Y-d.startY)) < sftpBookmarkDragMinMove {
++					return gfx.EventResult{}
++				}
++				d.dragging = true
++			}
++			deltaRows := int(math.Round(float64(event.Y-d.startY) / float64(sftpBookmarkRowHeight)))
++			target := d.fromIndex + deltaRows
++			if deltaRows > 0 {
++				target++
++			}
++			if target < 0 {
++				target = 0
++			}
++			if target > d.count {
++				target = d.count
++			}
++			d.insertIndex = target
++			return gfx.EventResult{Handled: true, Repaint: true}
++		} else if (event.Kind == gfx.PointerUp || event.Kind == gfx.PointerExit) && (d.armed || d.dragging) && d.window == w {
++			wasDragging := d.dragging
++			fromIdx, insIdx, isLocal := d.fromIndex, d.insertIndex, d.local
++			state.cancelSFTPBookmarkDrag()
++			if wasDragging {
++				d.suppressClick = true
++				if event.Kind == gfx.PointerUp {
++					state.reorderSFTPBookmarks(session, isLocal, fromIdx, insIdx)
++				}
++				if w != nil {
++					w.invalidate()
++				}
++				return gfx.EventResult{Handled: true, Repaint: true}
++			}
++		}
++	} else if d.armed || d.dragging {
++		state.cancelSFTPBookmarkDrag()
++	}
++
++	return gfx.EventResult{}
++}
++
++func (state *State) sftpNavEnhanceKey(w *sftpWindow, event gfx.KeyEvent) (gfx.EventResult, bool) {
++	if event.Release || event.Repeat || event.Modifiers != 0 {
++		return gfx.EventResult{}, false
++	}
++	if state.sftpNav.addrHistory.open && state.sftpNav.addrHistory.window == w && event.Key == gfx.KeyEscape {
++		state.sftpNav.addrHistory.open = false
++		return gfx.EventResult{Handled: true, Repaint: true}, true
++	}
++	_, view := state.activeSFTPSessionAndView(w)
++	if view != nil && view.bookmarksOpen && event.Key == gfx.KeyEscape {
++		if state.sftpNav.bookmarkDrag.dragging {
++			state.cancelSFTPBookmarkDrag()
++			return gfx.EventResult{Handled: true, Repaint: true}, true
++		}
++		view.bookmarksOpen = false
++		return gfx.EventResult{Handled: true, Repaint: true}, true
++	}
++	return gfx.EventResult{}, false
++}
++
++func sftpSameDirectoryPath(local bool, a, b string) bool {
++	if a == "" || b == "" {
++		return false
++	}
++	if local {
++		if runtime.GOOS == "windows" {
++			return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
++		}
++		return filepath.Clean(a) == filepath.Clean(b)
++	}
++	return path.Clean(a) == path.Clean(b)
++}
++
++func (w sftpPlaceBrowser) declareEnhancedDirectoryPlaces(c ui.C, anchor ui.Box) {
++	m := w.owner.messages.SFTPWindow
++	theme := *c.Theme()
++	local := w.view.places.local
++	marks := w.directoryFavorites()
++	count := len(marks)
++	if local {
++		count = len(w.owner.sftpLocalBookmarks)
++	}
++	curPath := w.folder(local).path
++	label, glyph := m.FavoriteAdd, uint8(iconStar)
++	if w.directoryFavorite(local) {
++		label, glyph = m.FavoriteRemove, iconStarSolid
++	}
++	drag := &w.owner.sftpNav.bookmarkDrag
++	draggingHere := drag.dragging && drag.view == w.view && drag.local == local
++
++	dismissed := ui.Popover(c, anchor, &w.view.bookmarksOpen, ui.PopoverSpec{
++		Scope:               hitSFTPPlacesPopScope,
++		NoDismiss:           true,
++		Side:                components.PopoverBottom,
++		Align:               ui.Start,
++		Offset:              4,
++		Width:               290,
++		ConsumeOutsidePress: false,
++	}, func() {
++		ui.Column(c).FillWidth().Gap(2).Children(func() {
++			toggleDisabled := curPath == "" || local && w.localBusy() || !local && (w.view.busy || !w.connected() || w.session.host.CatalogID == "")
++			toggleRow := ui.Row(c).FillWidth().Height(30).PadX(8).Gap(8).Items(ui.Center).Radius(theme.Metrics.RadiusItem()).
++				HitWith(hitSFTPBookmarkNew, label, gfx.HitOptions{Disabled: toggleDisabled}).
++				Hover(ui.Look{}.Background(theme.Accent))
++			toggleRow.Children(func() {
++				w.owner.declareIconButton(c, gfx.ID{}, glyph, "", toggleDisabled, iconButtonQuiet).Size(18, 18)
++				ui.Text(c, label).FontSize(metrics.FontSizeS).Color(theme.Foreground).Grow(1).Ellipsis()
++			})
++			if toggleRow.Clicked() && !toggleDisabled {
++				c.After(func() { w.clickDirectoryPlace(hitSFTPBookmarkNew) })
++			}
++
++			ui.Row(c).FillWidth().Height(1).Background(theme.Border).MarginSides(2, 0, 2, 0)
++			ui.Row(c).FillWidth().PadX(8).Items(ui.Center).Children(func() {
++				ui.Text(c, m.DirectoryFavorites).FontSize(metrics.FontSizeS).Weight(gfx.WeightSemibold).Color(theme.MutedForeground).Grow(1)
++				if draggingHere {
++					ui.Text(c, "拖动中 · 松开保存").FontSize(metrics.FontSizeS).Color(theme.Primary)
++				} else if count > 1 {
++					ui.Text(c, "拖拽排序").FontSize(metrics.FontSizeS).Color(theme.MutedForeground)
++				}
++			})
++
++			if count == 0 {
++				ui.Row(c).FillWidth().Height(28).PadX(10).Items(ui.Center).Children(func() {
++					ui.Text(c, w.owner.messages.Tools.BookmarksEmpty).FontSize(metrics.FontSizeS).Color(theme.MutedForeground)
++				})
++			} else {
++				scrollBox := ui.Scroll(c).MaxHeight(240).FillWidth().Scrollbars().ScrollbarIDs(hitSFTPPlacesBar, gfx.ID{}).ScrollbarLabels(m.DirectoryFavorites, "")
++				scrollBox.Children(func() {
++					for index := range count {
++						id, remove, directory := hitSFTPBookmarkItemList.At(index), hitSFTPBookmarkRemoveList.At(index), ""
++						if local {
++							id, remove, directory = sftpLocalFavorites.At(index), sftpLocalFavoriteRemove.At(index), w.owner.sftpLocalBookmarks[index]
++						} else {
++							directory = marks[index].path
++						}
++						selected := sftpSameDirectoryPath(local, curPath, directory)
++						isDraggedRow := draggingHere && drag.fromIndex == index
++						rowDisabled := w.navigationBusy() || !local && !w.connected()
++						idxCapture := index
++
++						row := ui.Row(c.KeyInt(index)).FillWidth().Height(sftpBookmarkRowHeight).PadX(8).Gap(6).Items(ui.Center).
++							Radius(theme.Metrics.RadiusItem()).
++							HitWith(id, directory, gfx.HitOptions{Role: gfx.RoleOption, Selected: selected, Disabled: rowDisabled}).
++							Hover(ui.Look{}.Background(theme.Accent))
++						if isDraggedRow {
++							row = row.Background(theme.Accent).Border(1, theme.Primary)
++						} else if selected {
++							row = row.Background(theme.Accent)
++						}
++						if draggingHere || selected {
++							row = row.DrawOver(func(d *ui.DrawContext) {
++								if selected && !draggingHere {
++									bar := gfx.Rect{X: d.Rect.X + 2, Y: d.Rect.Y + 6, Width: 3, Height: d.Rect.Height - 12}
++									d.Canvas.Fill(bar, theme.Primary)
++								}
++								if draggingHere {
++									if drag.insertIndex == idxCapture {
++										line := gfx.Rect{X: d.Rect.X + 4, Y: d.Rect.Y, Width: max(d.Rect.Width-8, 0), Height: 2}
++										d.Canvas.Fill(line, theme.Primary)
++									} else if idxCapture == count-1 && drag.insertIndex == count {
++										line := gfx.Rect{X: d.Rect.X + 4, Y: d.Rect.Y + d.Rect.Height - 2, Width: max(d.Rect.Width-8, 0), Height: 2}
++										d.Canvas.Fill(line, theme.Primary)
++									}
++								}
++							})
++						}
++						row.Children(func() {
++							w.owner.declareIconButton(c, gfx.ID{}, iconFolderOpen, "", rowDisabled, iconButtonQuiet).Size(16, 16)
++							txt := ui.Text(c, directory).FontSize(metrics.FontSizeS).Grow(1).Ellipsis()
++							if selected {
++								txt = txt.Weight(gfx.WeightSemibold).Color(theme.Primary)
++							} else {
++								txt = txt.Color(theme.Foreground)
++							}
++							rmBtn := w.owner.declareIconButton(c, remove, iconClose, w.owner.messages.Tools.BookmarkRemove, false, iconButtonQuiet).Size(20, 20)
++							if rmBtn.Clicked() {
++								c.After(func() { w.clickDirectoryPlace(remove) })
++							}
++						})
++						if row.Clicked() && !rowDisabled {
++							c.After(func() {
++								if w.owner.consumeBookmarkDragSuppress() {
++									return
++								}
++								w.clickDirectoryPlace(id)
++							})
++						}
++					}
++				})
++			}
++
++			if local && len(w.view.places.locations) > 0 {
++				lastKind := sftpLocalPlaceKind(255)
++				for index, place := range w.view.places.locations {
++					kind := localPlaceHome
++					if place.kind == localPlaceDrive {
++						kind = localPlaceDrive
++					}
++					if kind != lastKind {
++						ui.Row(c).FillWidth().Height(1).Background(theme.Border).MarginSides(2, 0, 2, 0)
++						heading := m.CommonFolders
++						if kind == localPlaceDrive {
++							heading = m.LocalDrives
++						}
++						ui.Row(c).FillWidth().PadX(8).Children(func() {
++							ui.Text(c, heading).FontSize(metrics.FontSizeS).Weight(gfx.WeightSemibold).Color(theme.MutedForeground)
++						})
++						lastKind = kind
++					}
++					itemLabel, itemGlyph := place.path, uint8(iconHardDrive)
++					switch place.kind {
++					case localPlaceHome:
++						itemLabel, itemGlyph = m.LocalHome, uint8(iconFolderOpen)
++					case localPlaceDesktop:
++						itemLabel, itemGlyph = m.LocalDesktop, uint8(iconDesktop)
++					case localPlaceDownloads:
++						itemLabel, itemGlyph = m.LocalDownloads, uint8(iconDownload)
++					case localPlaceDocuments:
++						itemLabel, itemGlyph = m.LocalDocuments, uint8(iconFile)
++					case localPlacePictures:
++						itemLabel, itemGlyph = m.LocalPictures, uint8(iconFolderOpen)
++					case localPlaceMusic:
++						itemLabel, itemGlyph = m.LocalMusic, uint8(iconFolderOpen)
++					case localPlaceVideos:
++						itemLabel, itemGlyph = m.LocalVideos, uint8(iconFilm)
++					case localPlaceMovies:
++						itemLabel, itemGlyph = m.LocalMovies, uint8(iconFilm)
++					case localPlaceApplications:
++						itemLabel, itemGlyph = m.LocalApplications, uint8(iconHome)
++					}
++					pid := sftpLocalPlaces.At(index)
++					selected := sftpSameDirectoryPath(true, curPath, place.path)
++					prow := ui.Row(c.KeyInt(1000+index)).FillWidth().Height(28).PadX(8).Gap(6).Items(ui.Center).
++						Radius(theme.Metrics.RadiusItem()).
++						HitWith(pid, itemLabel, gfx.HitOptions{Role: gfx.RoleOption, Selected: selected, Disabled: w.navigationBusy()}).
++						Hover(ui.Look{}.Background(theme.Accent))
++					if selected {
++						prow = prow.Background(theme.Accent)
++					}
++					prow.Children(func() {
++						w.owner.declareIconButton(c, gfx.ID{}, itemGlyph, "", w.navigationBusy(), iconButtonQuiet).Size(16, 16)
++						ui.Text(c, itemLabel).FontSize(metrics.FontSizeS).Color(theme.Foreground).Grow(1).Ellipsis()
++					})
++					if prow.Clicked() && !w.navigationBusy() {
++						c.After(func() { w.clickDirectoryPlace(pid) })
++					}
++				}
++			}
++		})
++	})
++	if dismissed {
++		c.After(func() { w.owner.cancelSFTPBookmarkDrag() })
++	}
++}
++
++func appendUniqueSFTPPathHistory(list *[]string, directory string) {
++	if list == nil || directory == "" {
++		return
++	}
++	if i := slices.Index(*list, directory); i >= 0 {
++		*list = slices.Delete(*list, i, i+1)
++	}
++	*list = append([]string{directory}, *list...)
++	if len(*list) > maxSFTPAddressHistory {
++		*list = (*list)[:maxSFTPAddressHistory]
++	}
++}
++
++func (state *State) recordSFTPAddressVisit(session *Session, view *sftpView, local bool, directory string) {
++	if directory == "" {
++		return
++	}
++	if session == nil && view != nil {
++		session, _ = state.activeSFTPSessionAndView(view.detached)
++	}
++	cleaned := directory
++	if local {
++		cleaned = filepath.Clean(directory)
++		changed := len(state.sftpNav.localPaths) == 0 || state.sftpNav.localPaths[0] != cleaned
++		appendUniqueSFTPPathHistory(&state.sftpNav.localPaths, cleaned)
++		if view != nil {
++			appendUniqueSFTPPathHistory(&view.lfolder.history.recent, cleaned)
++		}
++		if changed {
++			state.save()
++		}
++		return
++	}
++	if strings.HasPrefix(directory, "/") {
++		cleaned = path.Clean(directory)
++	}
++	if view != nil {
++		appendUniqueSFTPPathHistory(&view.sftpFolder.history.recent, cleaned)
++	}
++	if session != nil {
++		appendUniqueSFTPPathHistory(&session.fileHistory[1].history.recent, cleaned)
++		key := session.host.CatalogID
++		if key == "" {
++			key = session.Address
++		}
++		if key != "" {
++			if state.sftpNav.remotePaths == nil {
++				state.sftpNav.remotePaths = make(map[string][]string)
++			}
++			list := state.sftpNav.remotePaths[key]
++			changed := len(list) == 0 || list[0] != cleaned
++			appendUniqueSFTPPathHistory(&list, cleaned)
++			state.sftpNav.remotePaths[key] = list
++			if changed {
++				state.save()
++			}
++		}
++	}
++}
++
++func (state *State) addressHistoryEntries(session *Session, view *sftpView, local bool) []string {
++	var merged []string
++	add := func(items []string) {
++		for _, item := range items {
++			if item == "" {
++				continue
++			}
++			dup := false
++			for _, existing := range merged {
++				if sftpSameDirectoryPath(local, existing, item) {
++					dup = true
++					break
++				}
++			}
++			if !dup {
++				merged = append(merged, item)
++				if len(merged) >= maxSFTPAddressHistory {
++					return
++				}
++			}
++		}
++	}
++	if local {
++		if view != nil {
++			if view.lfolder.path != "" {
++				add([]string{view.lfolder.path})
++			}
++			add(view.lfolder.history.recent)
++			for i := len(view.lfolder.history.entries) - 1; i >= 0; i-- {
++				add([]string{view.lfolder.history.entries[i].path})
++			}
++		}
++		add(state.sftpNav.localPaths)
++	} else {
++		if view != nil {
++			if view.sftpFolder.path != "" {
++				add([]string{view.sftpFolder.path})
++			}
++			add(view.sftpFolder.history.recent)
++			for i := len(view.sftpFolder.history.entries) - 1; i >= 0; i-- {
++				add([]string{view.sftpFolder.history.entries[i].path})
++			}
++		}
++		if session != nil {
++			add(session.fileHistory[1].history.recent)
++			key := session.host.CatalogID
++			if key == "" {
++				key = session.Address
++			}
++			if key != "" && state.sftpNav.remotePaths != nil {
++				add(state.sftpNav.remotePaths[key])
++			}
++		}
++	}
++	return merged
++}
++
++func (state *State) removeAddressHistoryEntry(session *Session, view *sftpView, local bool, directory string) {
++	prune := func(slice *[]string) {
++		if slice == nil || *slice == nil {
++			return
++		}
++		out := (*slice)[:0]
++		for _, item := range *slice {
++			if !sftpSameDirectoryPath(local, item, directory) {
++				out = append(out, item)
++			}
++		}
++		*slice = out
++	}
++	if local {
++		before := len(state.sftpNav.localPaths)
++		prune(&state.sftpNav.localPaths)
++		if view != nil {
++			prune(&view.lfolder.history.recent)
++		}
++		if len(state.sftpNav.localPaths) != before {
++			state.save()
++		}
++		return
++	}
++	if view != nil {
++		prune(&view.sftpFolder.history.recent)
++	}
++	if session != nil {
++		prune(&session.fileHistory[1].history.recent)
++		key := session.host.CatalogID
++		if key == "" {
++			key = session.Address
++		}
++		if key != "" && state.sftpNav.remotePaths != nil {
++			list := state.sftpNav.remotePaths[key]
++			before := len(list)
++			prune(&list)
++			state.sftpNav.remotePaths[key] = list
++			if len(list) != before {
++				state.save()
++			}
++		}
++	}
++}
++
++func (state *State) openSFTPAddressHistoryDropdown(w *sftpWindow, session *Session, view *sftpView, local bool) {
++	if view == nil {
++		return
++	}
++	view.bookmarksOpen = false
++	state.cancelSFTPBookmarkDrag()
++	state.sftpNav.addrHistory = sftpAddressHistoryDropdown{
++		open:   true,
++		local:  local,
++		view:   view,
++		window: w,
++	}
++}
++
++func (state *State) declareSFTPAddressHistoryDropdown(c ui.C, w *sftpWindow, session *Session, view *sftpView, anchor ui.Box) {
++	ah := &state.sftpNav.addrHistory
++	if !ah.open || ah.window != w || ah.view != view || view == nil {
++		return
++	}
++	local := ah.local
++	curPath := view.sftpFolder.path
++	if local {
++		curPath = view.lfolder.path
++	}
++	entries := state.addressHistoryEntries(session, view, local)
++	theme := *c.Theme()
++
++	ui.Popover(c, anchor, &ah.open, ui.PopoverSpec{
++		Scope:               hitSFTPAddrHistScope,
++		NoDismiss:           true,
++		Side:                components.PopoverBottom,
++		Align:               ui.Start,
++		Offset:              4,
++		Width:               360,
++		ConsumeOutsidePress: false,
++	}, func() {
++		ui.Column(c).FillWidth().Gap(2).Children(func() {
++			ui.Row(c).FillWidth().PadX(8).Items(ui.Center).Children(func() {
++				title := "历史记录"
++				if local {
++					title = "本地历史记录"
++				}
++				ui.Text(c, title).FontSize(metrics.FontSizeS).Weight(gfx.WeightSemibold).Color(theme.MutedForeground).Grow(1)
++			})
++			ui.Row(c).FillWidth().Height(1).Background(theme.Border).MarginSides(2, 0, 2, 0)
++			if len(entries) == 0 {
++				ui.Row(c).FillWidth().Height(30).PadX(10).Items(ui.Center).Children(func() {
++					ui.Text(c, "暂无历史访问路径").FontSize(metrics.FontSizeS).Color(theme.MutedForeground)
++				})
++				return
++			}
++			scrollBox := ui.Scroll(c).MaxHeight(300).FillWidth().Scrollbars().ScrollbarIDs(hitSFTPPlacesBar, gfx.ID{}).ScrollbarLabels("历史路径", "")
++			scrollBox.Children(func() {
++				for index, dirPath := range entries {
++					selected := sftpSameDirectoryPath(local, curPath, dirPath)
++					itemID := hitSFTPAddrHistItem.At(index)
++					removeID := hitSFTPAddrHistRemove.At(index)
++					targetPath := dirPath
++					rowDisabled := !local && (view.busy || session == nil || !sftpPlaceBrowser{owner: state, session: session, view: view}.connected())
++
++					row := ui.Row(c.KeyInt(index)).FillWidth().Height(30).PadX(8).Gap(6).Items(ui.Center).
++						Radius(theme.Metrics.RadiusItem()).
++						HitWith(itemID, dirPath, gfx.HitOptions{Role: gfx.RoleOption, Selected: selected, Disabled: rowDisabled}).
++						Hover(ui.Look{}.Background(theme.Accent))
++					if selected {
++						row = row.Background(theme.Accent).DrawOver(func(d *ui.DrawContext) {
++							bar := gfx.Rect{X: d.Rect.X + 2, Y: d.Rect.Y + 6, Width: 3, Height: d.Rect.Height - 12}
++							d.Canvas.Fill(bar, theme.Primary)
++						})
++					}
++					row.Children(func() {
++						state.declareIconButton(c, gfx.ID{}, iconFolderOpen, "", rowDisabled, iconButtonQuiet).Size(16, 16)
++						txt := ui.Text(c, dirPath).FontSize(metrics.FontSizeS).Grow(1).Ellipsis()
++						if selected {
++							txt = txt.Weight(gfx.WeightSemibold).Color(theme.Primary)
++						} else {
++							txt = txt.Color(theme.Foreground)
++						}
++						rmBtn := state.declareIconButton(c, removeID, iconClose, "移除历史记录", false, iconButtonQuiet).Size(20, 20)
++						if rmBtn.Clicked() {
++							c.After(func() {
++								state.removeAddressHistoryEntry(session, view, local, targetPath)
++							})
++						}
++					})
++					if ah.open && row.Clicked() && !rowDisabled {
++						c.After(func() {
++							ah.open = false
++							if session != nil {
++								sftpPlaceBrowser{owner: state, session: session, view: view}.navigate(local, targetPath)
++							} else if local {
++								state.navigateLocalDirectory(view, targetPath)
++							} else {
++								state.navigateSFTPDirectory(view, targetPath)
++							}
++						})
++					}
++				}
++			})
++		})
++	})
++}
 diff --git a/internal/workbench/sftp_nav_order.go b/internal/workbench/sftp_nav_order.go
 new file mode 100644
 index 00000000..d2838ceb
@@ -7499,10 +8732,10 @@ index 00000000..d2838ceb
 +	return gfx.EventResult{}, false
 +}
 diff --git a/internal/workbench/sftp_paint.go b/internal/workbench/sftp_paint.go
-index e8f4e5dc..77ab2acc 100644
+index fcc1efb4..cc48ad90 100644
 --- a/internal/workbench/sftp_paint.go
 +++ b/internal/workbench/sftp_paint.go
-@@ -57,17 +57,27 @@ type sftpPanelScratch struct {
+@@ -56,17 +56,27 @@ type sftpPanelScratch struct {
  	// that the same backing array made overflow.
  	overflow [maxBarTools]barTool
  	// buttons are the icon buttons, in the order they were declared.
@@ -7537,7 +8770,7 @@ index e8f4e5dc..77ab2acc 100644
  }
  
  // sftpEditorScratch is the room the editor page leaves for its text area and
-@@ -114,6 +124,25 @@ func (state *State) paintSFTPPanelDetails(canvas *gfx.Canvas) {
+@@ -113,6 +123,25 @@ func (state *State) paintSFTPPanelDetails(canvas *gfx.Canvas) {
  	state.paintSFTPPanelColumnReorder(canvas)
  	view.places.anchors[sideIndex(local)] = s.crumbs.Rect()
  	state.paintSFTPPanelDrag(canvas, s, view)
@@ -7563,7 +8796,7 @@ index e8f4e5dc..77ab2acc 100644
  }
  
  // declareSFTPPanel declares the files panel into its page: a title line with
-@@ -151,6 +180,13 @@ func (state *State) declareSFTPPanel(c ui.C) {
+@@ -150,6 +179,13 @@ func (state *State) declareSFTPPanel(c ui.C) {
  		title = messages.Tools.LocalFiles
  	}
  	status := view.status
@@ -7577,7 +8810,7 @@ index e8f4e5dc..77ab2acc 100644
  	statusColor := pal.muted
  	// A remote deletion runs beside the panel's other work. While nothing
  	// else holds the panel, the status line is the deletion's.
-@@ -163,43 +199,79 @@ func (state *State) declareSFTPPanel(c ui.C) {
+@@ -162,43 +198,79 @@ func (state *State) declareSFTPPanel(c ui.C) {
  		statusColor = pal.danger
  	}
  
@@ -7642,7 +8875,7 @@ index e8f4e5dc..77ab2acc 100644
 +	addPool(hitSFTPHistoryBack, iconNavArrowLeft, messages.Tools.FilesBack+" (Alt+Left)", !navReady || !canBack)
 +	addPool(hitSFTPHistoryForward, iconNavArrowRight, messages.Tools.FilesForward+" (Alt+Right)", !navReady || !canForward)
 +	addPool(hitSFTPUp, iconNavCornerLeftUp, messages.SFTPUp+" (Backspace / Alt+Up)", !local && uiBusy || folder.path == "/" || folder.path == "")
-+	addPool(hitSFTPHome, iconNavHouse, "主页 (Alt+Home) · 右键：根目录 / (Ctrl+Home)", !local && uiBusy)
++	addPool(hitSFTPHome, iconNavHouse, "主页 (单击：$HOME · 双击：首个收藏 · 右键：根目录 /)", !local && uiBusy)
 +	addPool(hitSFTPRefresh, iconNavRefreshCw, messages.SFTPRefresh+" (F5)", !local && uiBusy || local && uiLocalBusy)
 +	undoTip, undoCan := state.sftpUndoButtonState(view, local)
 +	redoTip, redoCan := state.sftpRedoButtonState(view, local)
@@ -7681,7 +8914,7 @@ index e8f4e5dc..77ab2acc 100644
  	visible := min(len(headerTools), capacity)
  	count := len(headerTools) - visible
  	for i := 0; i < count; i++ {
-@@ -207,11 +279,6 @@ func (state *State) declareSFTPPanel(c ui.C) {
+@@ -206,11 +278,6 @@ func (state *State) declareSFTPPanel(c ui.C) {
  	}
  	s.overflowTools = s.overflow[:count]
  	headerTools = headerTools[:visible]
@@ -7693,7 +8926,7 @@ index e8f4e5dc..77ab2acc 100644
  
  	// icon declares an icon button where it goes; it is painted after Draw.
  	icon := func(side float32, id gfx.ID, glyph uint8, hint string, disabled bool, style iconButtonStyle) {
-@@ -230,7 +297,14 @@ func (state *State) declareSFTPPanel(c ui.C) {
+@@ -229,7 +296,14 @@ func (state *State) declareSFTPPanel(c ui.C) {
  		// folder actions below so they do not compete with the title for space.
  		s.header = ui.Row(c).FillWidth().Height(infoBarHeight).Shrink(0).MarginSides(0, -sftpPad, 0, -sftpPad).PadX(sftpPad).Background(pal.workspace).Items(ui.Center)
  		s.header.Children(func() {
@@ -7709,7 +8942,7 @@ index e8f4e5dc..77ab2acc 100644
  			ui.Row(c).Gap(4).Shrink(0).Children(func() {
  				// The panel shows one side at a time; the manager shows both. A
  				// local panel has no server to browse, so it keeps the title row
-@@ -242,13 +316,6 @@ func (state *State) declareSFTPPanel(c ui.C) {
+@@ -241,13 +315,6 @@ func (state *State) declareSFTPPanel(c ui.C) {
  				headerIcon(hitSFTPClose, iconClose, messages.TipSFTPClose, false, iconButtonQuiet)
  			})
  		})
@@ -7723,7 +8956,7 @@ index e8f4e5dc..77ab2acc 100644
  		s.headerButtonCount = s.buttonCount
  		s.moreButton = ui.Box{}
  		for index := range s.buttons[:s.buttonCount] {
-@@ -261,8 +328,18 @@ func (state *State) declareSFTPPanel(c ui.C) {
+@@ -260,8 +327,18 @@ func (state *State) declareSFTPPanel(c ui.C) {
  		// Where we are: one level up, then the tail of the path as many folders as
  		// fit. The bookmark controls close the row on the right: the list of the
  		// folders kept, and a star for this one.
@@ -7744,7 +8977,7 @@ index e8f4e5dc..77ab2acc 100644
  			height := float32(24)
  			if state.sftpPathVisible(folder) {
  				height = sftpButton
-@@ -274,20 +351,57 @@ func (state *State) declareSFTPPanel(c ui.C) {
+@@ -273,20 +350,57 @@ func (state *State) declareSFTPPanel(c ui.C) {
  			// as the hand-painted path did; the up button and the side buttons
  			// sit inside that room and the overspill is where the last crumb
  			// goes.
@@ -7772,6 +9005,7 @@ index e8f4e5dc..77ab2acc 100644
  				panelDrag = state.ensureSFTPPanelDrag(view)
  			}
 -			s.crumbs = state.declareSFTPAddressWithDrag(c, folder, hitSFTPPath, hitSFTPPathEdit, hitSFTPBreadcrumbList, addressWidth, !local && view.busy, messages.Tools.FilesPathPlaceholder, panelDrag).Height(height).Grow(1)
+-			listID, starID, hint := hitSFTPBookmarkList, hitSFTPBookmarkToggle, messages.SFTPWindow.DirectoryFavorites
 +			crumbWidth := state.sftpBreadcrumbMeasuredWidth(c.Canvas(), folder, addrAvailWidth)
 +			maxGap := max(addrAvailWidth-crumbWidth, 0)
 +			effectiveGap := min(state.sftpAddrGapPx(), maxGap)
@@ -7785,9 +9019,10 @@ index e8f4e5dc..77ab2acc 100644
 +			} else {
 +				s.crumbs = s.crumbs.Grow(1)
 +			}
- 			listID, starID, hint := hitSFTPBookmarkList, hitSFTPBookmarkToggle, messages.SFTPWindow.DirectoryFavorites
++			listID, starID, hint := hitSFTPBookmarkList, hitSFTPBookmarkToggle, "历史记录"
  			if local {
- 				listID, starID, hint = hitSFTPLocalPlaces, hitSFTPLocalStar, messages.SFTPWindow.LocalPlaces
+-				listID, starID, hint = hitSFTPLocalPlaces, hitSFTPLocalStar, messages.SFTPWindow.LocalPlaces
++				listID, starID, hint = hitSFTPLocalPlaces, hitSFTPLocalStar, "本地历史记录"
  			}
 -			ui.Row(c).Gap(2).Shrink(0).Children(func() {
 +			ui.Row(c).Gap(6).Shrink(0).Children(func() {
@@ -7806,7 +9041,7 @@ index e8f4e5dc..77ab2acc 100644
  		})
  		if folder.filterOpen {
  			// The filter, and the switch that takes it into the subfolders.
-@@ -320,43 +434,30 @@ func (state *State) declareSFTPPanel(c ui.C) {
+@@ -319,43 +433,30 @@ func (state *State) declareSFTPPanel(c ui.C) {
  		if scrolls {
  			viewportRowWidth = max(viewportRowWidth-catalogBarGutter, 0)
  		}
@@ -7872,7 +9107,7 @@ index e8f4e5dc..77ab2acc 100644
  			})
  		}
  		folder.prepareSFTPList()
-@@ -380,6 +481,9 @@ func (state *State) declareSFTPPanel(c ui.C) {
+@@ -379,6 +480,9 @@ func (state *State) declareSFTPPanel(c ui.C) {
  		if folder.list.Changed() {
  			folder.takeSFTPListChoice()
  			state.afterSFTPListChoice(view, folder)
@@ -7882,15 +9117,16 @@ index e8f4e5dc..77ab2acc 100644
  		}
  
  		{
-@@ -506,6 +610,7 @@ func (state *State) declareSFTPPanel(c ui.C) {
+@@ -505,6 +609,8 @@ func (state *State) declareSFTPPanel(c ui.C) {
  		places := sftpPlaceBrowser{owner: state, session: session, view: view}
  		places.declareDirectoryPlaces(c, s.crumbs)
  	}
++	state.declareSFTPAddressHistoryDropdown(c, nil, session, view, s.crumbs)
 +	state.declarePxDefaultPopover(c, pxDefaultSFTPAddrGap, nil, state.pxDefaultPop.panelAnchor)
  }
  
  // paintSFTPList declares the visible rows of the list into the slot the page
-@@ -530,8 +635,37 @@ func (state *State) paintSFTPPanelColumnDividers(canvas *gfx.Canvas) {
+@@ -529,8 +635,37 @@ func (state *State) paintSFTPPanelColumnDividers(canvas *gfx.Canvas) {
  	if header.Width <= 16 || header.Height <= 0 {
  		return
  	}
@@ -7930,7 +9166,7 @@ index e8f4e5dc..77ab2acc 100644
  }
  
  func (state *State) paintSFTPList(canvas *gfx.Canvas, s *sftpPanelScratch, session *Session, view *sftpView) {
-@@ -539,6 +673,14 @@ func (state *State) paintSFTPList(canvas *gfx.Canvas, s *sftpPanelScratch, sessi
+@@ -538,6 +673,14 @@ func (state *State) paintSFTPList(canvas *gfx.Canvas, s *sftpPanelScratch, sessi
  	folder, local := view.active(), view.local
  	searching, rows := folder.searching(), folder.shownRows()
  	body := s.listSlot.Rect()
@@ -7945,7 +9181,7 @@ index e8f4e5dc..77ab2acc 100644
  	folder.listHeight = body.Height
  	viewportHeight := body.Height
  	if scroll := s.listSlot.ScrollState(); scroll != nil {
-@@ -633,10 +775,10 @@ func (state *State) afterSFTPListChoice(view *sftpView, folder *sftpFolder) {
+@@ -632,10 +775,10 @@ func (state *State) afterSFTPListChoice(view *sftpView, folder *sftpFolder) {
  // and grow to the measured date when the interface font or text size needs
  // more, so the modification time is never cut off by default.
  func (state *State) sftpColumnWidths(width float32) (size, modified float32) {
@@ -7958,7 +9194,7 @@ index e8f4e5dc..77ab2acc 100644
  		content = state.sftpColumnModifiedText
  	}
  	if content > 0 {
-@@ -647,6 +789,24 @@ func (state *State) sftpColumnWidths(width float32) (size, modified float32) {
+@@ -646,6 +789,24 @@ func (state *State) sftpColumnWidths(width float32) (size, modified float32) {
  
  // declareSFTPColumnHeader declares one column of the list's header: its label,
  // which sorts the list by that column, and the arrow when it does.
@@ -7983,7 +9219,7 @@ index e8f4e5dc..77ab2acc 100644
  func (state *State) declareSFTPColumnHeader(c ui.C, folder *sftpFolder, column int, label string, width float32) {
  	id := hitSFTPColumnList.At(column)
  	active := folder.sortChosen && folder.sortOrder.column == column
-@@ -674,9 +834,13 @@ func (state *State) declareSFTPColumnHeader(c ui.C, folder *sftpFolder, column i
+@@ -673,9 +834,13 @@ func (state *State) declareSFTPColumnHeader(c ui.C, folder *sftpFolder, column i
  			color = state.pal.accent
  		}
  		textBox := ui.Text(c, text).FontSize(metrics.FontSizeS).Color(color).LineHeight(sftpListHeaderHeight).Ellipsis()
@@ -7999,7 +9235,7 @@ index e8f4e5dc..77ab2acc 100644
  		}
  	})
  }
-@@ -726,52 +890,58 @@ func (state *State) declareSFTPListRow(row ui.ListRow, folder *sftpFolder, view
+@@ -725,52 +890,58 @@ func (state *State) declareSFTPListRow(row ui.ListRow, folder *sftpFolder, view
  	}
  	focused := row.Focused()
  	contents := func() {
@@ -8094,7 +9330,7 @@ index e8f4e5dc..77ab2acc 100644
  	if view.rename == nil && !result && state.sftpPanelCanDrag(view, folder) {
  		drag := state.ensureSFTPPanelDrag(view)
  		box = box.DragSource(&drag.state)
-@@ -856,6 +1026,305 @@ func elideSFTPFolder(dir string, fits func(string) bool) string {
+@@ -855,6 +1026,305 @@ func elideSFTPFolder(dir string, fits func(string) bool) string {
  // declareSFTPAddress declares where the panel or a pane is: the page path field
  // while the path is being edited, else the folders of the path as links. width is
  // the room the row has, for folding the leading folders away.
@@ -8400,7 +9636,7 @@ index e8f4e5dc..77ab2acc 100644
  func (state *State) declareSFTPAddress(c ui.C, folder *sftpFolder, fieldID, editID gfx.ID, links gfx.Scope, width float32, readOnly bool, placeholder string) ui.Box {
  	return state.declareSFTPAddressWithDrag(c, folder, fieldID, editID, links, width, readOnly, placeholder, nil)
  }
-@@ -887,7 +1356,6 @@ func (state *State) declareSFTPAddressWithDrag(c ui.C, folder *sftpFolder, field
+@@ -886,7 +1356,6 @@ func (state *State) declareSFTPAddressWithDrag(c ui.C, folder *sftpFolder, field
  				Label:           label,
  				Value:           value,
  				Placeholder:     placeholder,
@@ -8408,7 +9644,7 @@ index e8f4e5dc..77ab2acc 100644
  				Focused:         focused,
  				PlatformEditing: focused && value != "",
  			})
-@@ -906,9 +1374,13 @@ func (state *State) declareSFTPBreadcrumbs(c ui.C, folder *sftpFolder, edit gfx.
+@@ -905,9 +1374,13 @@ func (state *State) declareSFTPBreadcrumbs(c ui.C, folder *sftpFolder, edit gfx.
  	// A separator is a chevron the size of the text with gap-2.5 (10) on each side.
  	const size, separator = float32(13), float32(33)
  	canvas, theme := c.Canvas(), state.Theme()
@@ -8424,7 +9660,7 @@ index e8f4e5dc..77ab2acc 100644
  		next := total + canvas.TextWidth(crumbs[index].label, size) + separator
  		if index < len(crumbs)-1 && next > width-separator*2 {
  			first = index + 1
-@@ -916,16 +1388,16 @@ func (state *State) declareSFTPBreadcrumbs(c ui.C, folder *sftpFolder, edit gfx.
+@@ -915,16 +1388,16 @@ func (state *State) declareSFTPBreadcrumbs(c ui.C, folder *sftpFolder, edit gfx.
  		}
  		total = next
  	}
@@ -8445,7 +9681,7 @@ index e8f4e5dc..77ab2acc 100644
  				ui.Icon(c, lucideIcons[iconChevronRight]).Size(size, size).Color(theme.MutedForeground).Shrink(0)
  			}
  			label := crumbs[index].label
-@@ -997,7 +1469,6 @@ func (state *State) declareSFTPEditor(c ui.C) {
+@@ -996,7 +1469,6 @@ func (state *State) declareSFTPEditor(c ui.C) {
  			if back.Clicked() && !view.busy {
  				state.closeSFTPEditor(view)
  			}
@@ -8453,7 +9689,7 @@ index e8f4e5dc..77ab2acc 100644
  			ui.Row(c).Gap(8).Shrink(0).Children(func() {
  				reload := ui.Button(c, messages.SFTPEditReload).Small().Secondary().Disabled(view.busy)
  				if reload.Clicked() && !view.busy {
-@@ -1590,12 +2061,6 @@ func (state *State) panelHeaderMenuRows(folder *sftpFolder, view *sftpView) menu
+@@ -1610,12 +2082,6 @@ func (state *State) panelHeaderMenuRows(folder *sftpFolder, view *sftpView) menu
  	_, canForward := folder.historyTarget(1)
  	rows.add(components.ContextMenuItem{ID: hitSFTPHistoryBack, Label: tools.FilesBack, Shortcut: "Alt+Left", Disabled: !ready || !canBack})
  	rows.add(components.ContextMenuItem{ID: hitSFTPHistoryForward, Label: tools.FilesForward, Shortcut: "Alt+Right", Disabled: !ready || !canForward})
@@ -8490,7 +9726,7 @@ index 003ad3e6..2f981be8 100644
  	_ = state.deck.SetContext(id, context)
  }
 diff --git a/internal/workbench/sftp_path.go b/internal/workbench/sftp_path.go
-index 598866f1..112884b9 100644
+index 598866f1..d77fd406 100644
 --- a/internal/workbench/sftp_path.go
 +++ b/internal/workbench/sftp_path.go
 @@ -86,7 +86,9 @@ func (state *State) sftpPathShortcut(target gfx.ID) (gfx.EventResult, bool) {
@@ -8513,7 +9749,7 @@ index 598866f1..112884b9 100644
 +	}
 +	if isCrumbTarget {
 +		if event.Key == gfx.KeyDown && event.Modifiers == 0 && !event.Repeat && !event.Release {
-+			sftpPlaceBrowser{owner: state, session: session, view: view}.openDirectoryPlaces(view.local)
++			state.openSFTPAddressHistoryDropdown(nil, session, view, view.local)
 +			return gfx.EventResult{Handled: true, Repaint: true, Blur: true}, true
 +		}
 +		return gfx.EventResult{}, false
@@ -8526,7 +9762,7 @@ index 598866f1..112884b9 100644
  	switch event.Key {
 +	case gfx.KeyDown:
 +		if event.Modifiers == 0 && !event.Repeat && !event.Release && !composing {
-+			sftpPlaceBrowser{owner: state, session: session, view: view}.openDirectoryPlaces(view.local)
++			state.openSFTPAddressHistoryDropdown(nil, session, view, view.local)
 +			return gfx.EventResult{Handled: true, Repaint: true, Blur: true}, true
 +		}
 +		return gfx.EventResult{}, false
@@ -9553,7 +10789,7 @@ index 34af7e9c..ebc9f20d 100644
  	view.rename = nil
  	result.Focus, result.FocusVisible = edit.row, true
 diff --git a/internal/workbench/sftp_sync.go b/internal/workbench/sftp_sync.go
-index 0d27ae53..cdbb1f9b 100644
+index 2835359f..350e6b59 100644
 --- a/internal/workbench/sftp_sync.go
 +++ b/internal/workbench/sftp_sync.go
 @@ -56,6 +56,9 @@ func (state *State) recordTerminalDirectory(sessionID uint32, cwd term.Cwd, repl
@@ -9567,10 +10803,10 @@ index 0d27ae53..cdbb1f9b 100644
  	}
  	// Deduplicate accepted reports, rather than the terminal's raw reports. A
 diff --git a/internal/workbench/sftp_tabs.go b/internal/workbench/sftp_tabs.go
-index 8010e1b4..f928b8ca 100644
+index e7a63ebd..27f1d924 100644
 --- a/internal/workbench/sftp_tabs.go
 +++ b/internal/workbench/sftp_tabs.go
-@@ -405,6 +405,7 @@ func (state *State) declareSFTPTab(c ui.C) {
+@@ -415,6 +415,7 @@ func (state *State) declareSFTPTab(c ui.C) {
  	}
  	w.declareConfirmations(c)
  	w.declarePlacesMenu(c)
@@ -9578,7 +10814,7 @@ index 8010e1b4..f928b8ca 100644
  	w.declareWindowMenu(c)
  	w.declareHeaderMenus(c, &w.ui.headerAnchor)
  	w.declareProfileQuickMenu(c)
-@@ -476,9 +477,10 @@ func (w *sftpWindow) paintTabDetails(canvas *gfx.Canvas, bounds gfx.Rect) {
+@@ -486,9 +487,10 @@ func (w *sftpWindow) paintTabDetails(canvas *gfx.Canvas, bounds gfx.Rect) {
  	if w.drag.active {
  		w.paintDrag(canvas)
  	}
@@ -12401,10 +13637,10 @@ index 00000000..6a48b03f
 +	return state.copySFTPWebPaths(folder, local)
 +}
 diff --git a/internal/workbench/sftp_window.go b/internal/workbench/sftp_window.go
-index ae85f580..b520f5d6 100644
+index f9cd7473..d69071d4 100644
 --- a/internal/workbench/sftp_window.go
 +++ b/internal/workbench/sftp_window.go
-@@ -179,6 +179,21 @@ func (w *sftpWindow) config() app.Config {
+@@ -199,6 +199,25 @@ func (w *sftpWindow) config() app.Config {
  	// whole rows, and the window hands the offset to each List).
  	config := ui.Configure(w.windowPage(), base)
  	config.Paint = base.Paint
@@ -12414,11 +13650,15 @@ index ae85f580..b520f5d6 100644
 +		if renameRes.Handled {
 +			return renameRes
 +		}
++		histRes := w.owner.handleSFTPAddrHistoryPointer(w, event)
++		if histRes.Handled {
++			return histRes
++		}
 +		var out gfx.EventResult
 +		if pagePointer != nil {
 +			out = pagePointer(event)
 +		}
-+		if renameRes.Repaint {
++		if renameRes.Repaint || histRes.Repaint {
 +			out.Repaint = true
 +		}
 +		return out
@@ -12426,7 +13666,7 @@ index ae85f580..b520f5d6 100644
  	config.OnScroll = w.scrollWindow
  	config.OnActivate = w.activate
  	return config
-@@ -657,8 +672,11 @@ func (w *sftpWindow) openEntry(local bool, index int) {
+@@ -678,8 +697,11 @@ func (w *sftpWindow) openEntry(local bool, index int) {
  		location := path.Join(folder.path, entry.Name)
  		if local {
  			location = filepath.Join(folder.path, entry.Name)
@@ -12440,10 +13680,20 @@ index ae85f580..b520f5d6 100644
  }
  
 diff --git a/internal/workbench/sftp_window_input.go b/internal/workbench/sftp_window_input.go
-index 2019bb20..52983575 100644
+index 86f99e49..047526f7 100644
 --- a/internal/workbench/sftp_window_input.go
 +++ b/internal/workbench/sftp_window_input.go
-@@ -616,9 +616,16 @@ func (w *sftpWindow) pointer(event gfx.PointerEvent) gfx.EventResult {
+@@ -566,6 +566,9 @@ func (w *sftpWindow) pointer(event gfx.PointerEvent) gfx.EventResult {
+ 	if result := w.owner.sftpRenameClick(w, event); result.Handled {
+ 		return result
+ 	}
++	if result := w.owner.handleSFTPNavEnhancePointer(w, event); result.Handled {
++		return result
++	}
+ 	if w.view.worker == nil {
+ 		return gfx.EventResult{}
+ 	}
+@@ -616,9 +619,16 @@ func (w *sftpWindow) pointer(event gfx.PointerEvent) gfx.EventResult {
  		w.ui.split.Pos = span / 2
  		return handled
  	}
@@ -12460,7 +13710,7 @@ index 2019bb20..52983575 100644
  	if w.drag.armed || w.drag.active {
  		w.drag.at = gfx.Point{X: event.X, Y: event.Y}
  		if (event.Kind == gfx.PointerDown || event.Kind == gfx.PointerUp) && event.Button != gfx.PointerButtonPrimary {
-@@ -648,6 +655,9 @@ func (w *sftpWindow) pointer(event gfx.PointerEvent) gfx.EventResult {
+@@ -648,6 +658,9 @@ func (w *sftpWindow) pointer(event gfx.PointerEvent) gfx.EventResult {
  			if w.drag.active {
  				w.trackFileDrag(event)
  				w.dropFileDrag()
@@ -12470,7 +13720,7 @@ index 2019bb20..52983575 100644
  			}
  			w.cancelDrag()
  			return handled
-@@ -695,9 +705,15 @@ func (w *sftpWindow) pointer(event gfx.PointerEvent) gfx.EventResult {
+@@ -695,9 +708,15 @@ func (w *sftpWindow) pointer(event gfx.PointerEvent) gfx.EventResult {
  		return gfx.EventResult{}
  	}
  	if event.DoubleClick() {
@@ -12486,8 +13736,22 @@ index 2019bb20..52983575 100644
  	if !folder.rows[index].selected || event.Modifiers != 0 {
  		folder.selectRow(index, event.Modifiers)
  	}
-@@ -915,6 +931,9 @@ func (w *sftpWindow) textInput(context app.TextInputContext) *app.TextInput {
- 	if w.fileProperties.open || w.closeConfirm || w.externalConflict != 0 {
+@@ -816,11 +835,11 @@ func (w *sftpWindow) click(id gfx.ID) {
+ 		return
+ 	}
+ 	if id == hitSFTPBookmarkList {
+-		w.openDirectoryPlaces(false)
++		w.owner.openSFTPAddressHistoryDropdown(w, &w.session, w.view, false)
+ 		return
+ 	}
+ 	if id == hitSFTPLocalPlaces {
+-		w.openDirectoryPlaces(true)
++		w.owner.openSFTPAddressHistoryDropdown(w, &w.session, w.view, true)
+ 		return
+ 	}
+ 	if id == hitSFTPLocalStar {
+@@ -926,6 +945,9 @@ func (w *sftpWindow) textInput(context app.TextInputContext) *app.TextInput {
+ 		}
  		return nil
  	}
 +	if input := w.owner.pxDefaultPopoverTextInput(w, context.ID); input != nil {
@@ -12496,17 +13760,20 @@ index 2019bb20..52983575 100644
  	if w.bookmark.open {
  		if index, ok := context.ID.In(hitSFTPBookmarkFields); ok && index < len(w.bookmark.fields) {
  			w.input = app.TextInput{Editor: &w.bookmark.fields[index]}
-@@ -1022,6 +1041,9 @@ func (w *sftpWindow) key(event gfx.KeyEvent) gfx.EventResult {
+@@ -1033,6 +1055,12 @@ func (w *sftpWindow) key(event gfx.KeyEvent) gfx.EventResult {
  	// The List submits Enter to the window; opening the row is the window's.
  	// Take it before the List's key route so a folder is entered once, not
  	// twice.
++	if result, handled := w.owner.sftpNavEnhanceKey(w, event); handled {
++		return result
++	}
 +	if result, handled := w.owner.pxDefaultPopoverKey(w, event); handled {
 +		return result
 +	}
  	if !event.Repeat && event.Key == gfx.KeyEnter && event.Modifiers == 0 && !w.listBlocked() {
  		if local, index, ok := w.rowTarget(event.Target); ok {
  			w.openEntry(local, index)
-@@ -1378,10 +1400,33 @@ func (w *sftpWindow) shortcut(event gfx.KeyEvent) gfx.EventResult {
+@@ -1405,10 +1433,33 @@ func (w *sftpWindow) shortcut(event gfx.KeyEvent) gfx.EventResult {
  			w.editBookmark(w.currentBookmark())
  			return handled
  		}
@@ -12542,11 +13809,11 @@ index 2019bb20..52983575 100644
  		folder.listNeedsSeed = true
  		w.selectionChanged(w.activeLocal)
 diff --git a/internal/workbench/sftp_window_sort.go b/internal/workbench/sftp_window_sort.go
-index fb303fd2..493fe805 100644
+index 6cceb8d7..8fad7c1c 100644
 --- a/internal/workbench/sftp_window_sort.go
 +++ b/internal/workbench/sftp_window_sort.go
-@@ -53,12 +53,14 @@ func (folder *sftpFolder) sortRows(order sftpWindowSort) {
- 			result = cmp.Compare(a.entry.Size, b.entry.Size)
+@@ -75,12 +75,14 @@ func (folder *sftpFolder) sortRows(order sftpWindowSort) {
+ 			result = a.entry.CreatedTime.Compare(b.entry.CreatedTime)
  		case sftpColumnModified:
  			result = a.entry.ModTime.Compare(b.entry.ModTime)
 -		case sftpColumnOwner:
@@ -12566,7 +13833,7 @@ index fb303fd2..493fe805 100644
  		default:
  			result = strings.Compare(a.sortName, b.sortName)
  		}
-@@ -96,9 +98,11 @@ func (view *sftpView) sortFilteredFolder(local bool) {
+@@ -118,9 +120,11 @@ func (view *sftpView) sortFilteredFolder(local bool) {
  		if local {
  			folder = &view.lfolder
  		}
@@ -12581,7 +13848,7 @@ index fb303fd2..493fe805 100644
  }
  
 diff --git a/internal/workbench/sftp_window_ui.go b/internal/workbench/sftp_window_ui.go
-index f6feee9c..b6feb611 100644
+index 4069d966..9ab4dadc 100644
 --- a/internal/workbench/sftp_window_ui.go
 +++ b/internal/workbench/sftp_window_ui.go
 @@ -36,6 +36,7 @@ var (
@@ -12602,7 +13869,7 @@ index f6feee9c..b6feb611 100644
  	columnArea       [2]gfx.Rect
  	columnWidths     [2]sftpColumnMetrics
  	columnReorder    [2]sftpColumnHeaderDrag
-@@ -205,8 +209,9 @@ func (w *sftpWindow) paint(canvas *gfx.Canvas, size gfx.Size) {
+@@ -206,8 +210,9 @@ func (w *sftpWindow) paint(canvas *gfx.Canvas, size gfx.Size) {
  	} else if w.foreign.active {
  		w.paintForeignDrag(canvas)
  	}
@@ -12613,7 +13880,7 @@ index f6feee9c..b6feb611 100644
  	if !w.pendingFocus.IsZero() {
  		canvas.RequestFocus(w.pendingFocus)
  		w.pendingFocus = gfx.ID{}
-@@ -293,6 +298,7 @@ func (w *sftpWindow) declareWindowBody(c ui.C) {
+@@ -294,6 +299,7 @@ func (w *sftpWindow) declareWindowBody(c ui.C) {
  	w.owner.declareSFTPFileProperties(c, gfx.Rect{Width: size.Width, Height: size.Height}, &w.fileProperties)
  	w.declareConfirmations(c)
  	w.declarePlacesMenu(c)
@@ -12621,7 +13888,7 @@ index f6feee9c..b6feb611 100644
  	w.declareWindowMenu(c)
  	w.declareHeaderMenus(c, &w.ui.headerAnchor)
  	w.declareProfileQuickMenu(c)
-@@ -678,11 +684,29 @@ func (w *sftpWindow) declarePane(c ui.C, s *sftpWindowScratch) {
+@@ -682,14 +688,32 @@ func (w *sftpWindow) declarePane(c ui.C, s *sftpWindowScratch) {
  			// The path collapses against the room the crumbs actually get: the
  			// pane's padding, the two side buttons and the row's gaps, as the
  			// painted slot was measured.
@@ -12632,6 +13899,7 @@ index f6feee9c..b6feb611 100644
  				addressWidth = s.addressWidth
  			}
 -			s.address = w.owner.declareSFTPAddress(c, folder, sftpWindowPath[side], sftpWindowPathEdit[side], sftpWindowBreadcrumbs[side], addressWidth, !local && w.view.busy, folder.displayFilename(folder.path)).Height(32).Grow(1)
+-			listID, starID, listHint := hitSFTPBookmarkList, hitSFTPBookmarkToggle, m.SFTPWindow.DirectoryFavorites
 +			if showHandle {
 +				addressWidth = max(bounds.Width-2*8-2*sftpButton-sftpAddrGapHandleWidth-4*2, 48)
 +			}
@@ -12650,10 +13918,14 @@ index f6feee9c..b6feb611 100644
 +			} else {
 +				s.address = s.address.Grow(1)
 +			}
- 			listID, starID, listHint := hitSFTPBookmarkList, hitSFTPBookmarkToggle, m.SFTPWindow.DirectoryFavorites
++			listID, starID, listHint := hitSFTPBookmarkList, hitSFTPBookmarkToggle, "历史记录"
  			if local {
- 				listID, starID, listHint = hitSFTPLocalPlaces, hitSFTPLocalStar, m.SFTPWindow.LocalPlaces
-@@ -693,6 +717,14 @@ func (w *sftpWindow) declarePane(c ui.C, s *sftpWindowScratch) {
+-				listID, starID, listHint = hitSFTPLocalPlaces, hitSFTPLocalStar, m.SFTPWindow.LocalPlaces
++				listID, starID, listHint = hitSFTPLocalPlaces, hitSFTPLocalStar, "本地历史记录"
+ 			}
+ 			icon(listID, iconChevronDown, listHint, false, iconButtonQuiet)
+ 			star, hint := uint8(iconStar), m.SFTPWindow.FavoriteAdd
+@@ -697,6 +721,14 @@ func (w *sftpWindow) declarePane(c ui.C, s *sftpWindowScratch) {
  				star, hint = iconStarSolid, m.SFTPWindow.FavoriteRemove
  			}
  			icon(starID, star, hint, folder.path == "" || local && w.pendingLocal != "" || !local && (w.view.busy || !w.connected() || w.session.host.CatalogID == ""), iconButtonQuiet)
@@ -12668,7 +13940,7 @@ index f6feee9c..b6feb611 100644
  		})
  		if folder.filterOpen {
  			filter := w.owner.declareSFTPFilterField(c, folder, sftpWindowFilter[side], func() {
-@@ -771,6 +803,7 @@ func (w *sftpWindow) declarePane(c ui.C, s *sftpWindowScratch) {
+@@ -775,6 +807,7 @@ func (w *sftpWindow) declarePane(c ui.C, s *sftpWindowScratch) {
  				if folder.list.Changed() {
  					folder.takeSFTPListChoice()
  					w.selectionChanged(local)
@@ -12676,7 +13948,7 @@ index f6feee9c..b6feb611 100644
  				}
  				// Enter on a row opens it. The window page's List owns the
  				// key now, so the submit is where the window learns of it; the
-@@ -783,21 +816,11 @@ func (w *sftpWindow) declarePane(c ui.C, s *sftpWindowScratch) {
+@@ -787,21 +820,11 @@ func (w *sftpWindow) declarePane(c ui.C, s *sftpWindowScratch) {
  		})
  		selection := w.selection(local)
  		count := selection.count
@@ -12699,7 +13971,7 @@ index f6feee9c..b6feb611 100644
  		if !compact {
  			ui.Text(c, status).FontSize(theme.Metrics.FontSizeS).Color(theme.MutedForeground).Ellipsis().LineHeight(20)
  		}
-@@ -894,16 +917,10 @@ func (w *sftpWindow) declareListRow(row ui.ListRow, side int, paneWidth, rowWidt
+@@ -898,16 +921,10 @@ func (w *sftpWindow) declareListRow(row ui.ListRow, side int, paneWidth, rowWidt
  			}
  			text := entry.columnText(column.Key)
  			if column.Key == sftpColumnModified {
@@ -12718,7 +13990,7 @@ index f6feee9c..b6feb611 100644
  				cell.TextEnd()
  			}
  		}
-@@ -960,6 +977,19 @@ func (w *sftpWindow) windowMenuRows() menuRows {
+@@ -964,15 +981,36 @@ func (w *sftpWindow) windowMenuRows() menuRows {
  
  // declarePlacesMenu declares the places menu under the address bar of the side
  // that opened it.
@@ -12736,9 +14008,29 @@ index f6feee9c..b6feb611 100644
 +}
 +
  func (w *sftpWindow) declarePlacesMenu(c ui.C) {
- 	if !w.view.bookmarksOpen {
+-	if !w.view.bookmarksOpen {
++	histOpen := w.owner.sftpNav.addrHistory.open && w.owner.sftpNav.addrHistory.window == w
++	if !w.view.bookmarksOpen && !histOpen {
  		return
-@@ -982,6 +1012,7 @@ func (w *sftpWindow) declareWindowMenu(c ui.C) {
+ 	}
+-	s := &w.ui.panes[sideIndex(w.view.local)]
++	paneLocal := w.view.local
++	if histOpen && !w.view.bookmarksOpen {
++		paneLocal = w.owner.sftpNav.addrHistory.local
++	}
++	s := &w.ui.panes[sideIndex(paneLocal)]
+ 	if !s.address.Valid() {
+ 		return
+ 	}
+-	w.placeBrowser().declareDirectoryPlaces(c, s.address)
++	if w.view.bookmarksOpen {
++		w.placeBrowser().declareDirectoryPlaces(c, s.address)
++	}
++	w.owner.declareSFTPAddressHistoryDropdown(c, w, &w.session, w.view, s.address)
+ }
+ 
+ // declareWindowMenu declares the file list's right-click menu, open at the point
+@@ -986,6 +1024,7 @@ func (w *sftpWindow) declareWindowMenu(c ui.C) {
  }
  
  func (w *sftpWindow) paintDrag(canvas *gfx.Canvas) {
@@ -12746,7 +14038,7 @@ index f6feee9c..b6feb611 100644
  	local, target, row, valid := w.dropTarget(w.drag.at.X, w.drag.at.Y, w.drag.fromLocal)
  	if valid {
  		bounds := w.ui.list[sideIndex(local)]
-@@ -999,16 +1030,22 @@ func (w *sftpWindow) paintDrag(canvas *gfx.Canvas) {
+@@ -1003,16 +1042,22 @@ func (w *sftpWindow) paintDrag(canvas *gfx.Canvas) {
  		return
  	}
  	move := w.sameSideMoveTarget(w.drag.at.X, w.drag.at.Y)
@@ -12771,7 +14063,7 @@ index f6feee9c..b6feb611 100644
  }
  
 diff --git a/internal/workbench/shortcut_paint.go b/internal/workbench/shortcut_paint.go
-index f10eded6..1fd5bee7 100644
+index 21e3db93..b201a1a1 100644
 --- a/internal/workbench/shortcut_paint.go
 +++ b/internal/workbench/shortcut_paint.go
 @@ -85,6 +85,8 @@ func (state *State) shortcutActionLabel(action shortcutAction) string {
@@ -12783,7 +14075,7 @@ index f10eded6..1fd5bee7 100644
  	default:
  		return ""
  	}
-@@ -153,6 +155,9 @@ func (state *State) paintShortcutSettings(page *settingsPage) {
+@@ -171,6 +173,9 @@ func (state *State) paintShortcutSettings(page *settingsPage) {
  		page.group("", func() {
  			page.toggleRow(messages.ShortcutsTerminalPriority, messages.ShortcutsTerminalPriorityDescription, state.terminalShortcutPriority, hitShortcutPriority)
  			for action := shortcutAction(1); action < shortcutActionCount; action++ {
@@ -12794,7 +14086,7 @@ index f10eded6..1fd5bee7 100644
  					components.ButtonAction{ID: hitShortcutRowList.At(int(action - 1)), Label: state.shortcuts.labels[action], Variant: components.ButtonOutline})
  			}
 diff --git a/internal/workbench/shortcuts.go b/internal/workbench/shortcuts.go
-index b562575e..b952cf4b 100644
+index 95917954..697bd44c 100644
 --- a/internal/workbench/shortcuts.go
 +++ b/internal/workbench/shortcuts.go
 @@ -16,6 +16,7 @@ type shortcutAction uint8
@@ -12838,7 +14130,7 @@ index b562575e..b952cf4b 100644
  	if result, handled := state.terminalMenuKey(event); handled {
  		return result
  	}
-@@ -705,6 +718,12 @@ func (state *State) shortcut(event gfx.KeyEvent, chord keymap.Chord) gfx.EventRe
+@@ -709,6 +722,12 @@ func (state *State) shortcut(event gfx.KeyEvent, chord keymap.Chord) gfx.EventRe
  		return gfx.EventResult{}
  	}
  	if action == shortcutNone {
@@ -12851,19 +14143,19 @@ index b562575e..b952cf4b 100644
  		if index := state.snippetFor(chord, -1); index >= 0 && state.activeSection == sectionTerminal && !state.terminalOnly {
  			if !event.Repeat {
  				state.sendSnippet(index)
-@@ -1015,6 +1034,10 @@ func (state *State) executeShortcut(action shortcutAction) gfx.EventResult {
+@@ -1026,6 +1045,10 @@ func (state *State) executeShortcut(action shortcutAction) gfx.EventResult {
  		if hasSession && session.term != nil {
  			session.term.clearScreen(state.messages)
  		}
 +	case shortcutCopyLastQA:
-+		if hasSession && session.term != nil {
++		if state.quickQAMode != quickQAOff && hasSession && session.term != nil {
 +			state.copyLastTerminalQA(session)
 +		}
  	case shortcutCompletion:
  		state.openCompletions()
  	case shortcutHostsPanel:
 diff --git a/internal/workbench/snippets_page.go b/internal/workbench/snippets_page.go
-index 190edb53..12beb1a6 100644
+index 41d2f632..97f4c823 100644
 --- a/internal/workbench/snippets_page.go
 +++ b/internal/workbench/snippets_page.go
 @@ -1031,6 +1031,10 @@ func (state *State) setActiveSection(section uint8) {
@@ -12878,7 +14170,7 @@ index 190edb53..12beb1a6 100644
  	state.activeSection = section
  	if returning {
 diff --git a/internal/workbench/terminal.go b/internal/workbench/terminal.go
-index e9b0856f..7929191b 100644
+index 11c182fe..8e310972 100644
 --- a/internal/workbench/terminal.go
 +++ b/internal/workbench/terminal.go
 @@ -65,7 +65,7 @@ type predictedInput interface {
@@ -12890,7 +14182,7 @@ index e9b0856f..7929191b 100644
  
  // announcement tracks local terminal messages so each is written once however
  // often the connection reports its status.
-@@ -186,6 +186,7 @@ type terminal struct {
+@@ -203,6 +203,7 @@ type terminal struct {
  	// painting and event routing do not rebuild the page's name.
  	controlID gfx.ID
  	parts     gfx.Scope
@@ -12898,15 +14190,61 @@ index e9b0856f..7929191b 100644
  	// hintChord and hintLabel are the accept-suggestion badge's text, rebuilt
  	// only when the binding changes so the paint path joins no strings.
  	hintChord keymap.Chord
-@@ -901,6 +902,7 @@ func (t *terminal) observePredictionInput() {
+@@ -299,6 +300,7 @@ type terminal struct {
+ 	recorder  cmdhistory.Recorder
+ 	historyOn func() bool
+ 	onCommand func(string)
++	onAutoQA  func()
+ 	// takeOutput brings in what the shell has already echoed, so the screen is
+ 	// read after the echo of the keys that came before an Enter. It parses one
+ 	// slice at most: a key is never made to wait for a backlog, whose echo of it
+@@ -662,6 +664,14 @@ func (state *State) configureTerminal(session *Session) {
+ 			current.term.reportedHome = home
+ 		}
+ 	})
++	session.term.onAutoQA = func() {
++		if state.quickQAMode != quickQAAuto || sessionID != state.activeSessionID {
++			return
++		}
++		if current, ok := state.sessionByIDPointer(sessionID); ok && current.term != nil {
++			state.copyLastTerminalQA(current)
++		}
++	}
+ 	session.term.screen.SetPromptStart(func() {
+ 		if current, ok := state.sessionByIDPointer(sessionID); ok && current.term != nil {
+ 			t := current.term
+@@ -676,6 +686,7 @@ func (state *State) configureTerminal(session *Session) {
+ 			}
+ 			t.execInputSawText = false
+ 			if t.commandActive || (!t.commandReporting && t.folderIntegrationSeen && t.keyedSincePrompt) {
++				t.lastQA.markCommandDone()
+ 				t.commandActive = false
+ 				if t.syncCommandPending {
+ 					t.syncCommandPending = false
+@@ -740,6 +751,7 @@ func (state *State) configureTerminal(session *Session) {
+ 		if current, ok := state.sessionByIDPointer(sessionID); ok {
+ 			if current.term != nil {
+ 				current.term.execCommandEnded = true
++				current.term.lastQA.markCommandDone()
+ 				if current.term.commandActive {
+ 					current.term.commandActive = false
+ 					if current.term.syncCommandPending {
+@@ -974,6 +986,14 @@ func (t *terminal) observePredictionInput() {
  func (t *terminal) writeScreen(p []byte) {
  	generation := t.screen.BufferGeneration()
  	t.screen.Write(p)
 +	t.lastQA.onOutput(p, t.screen != nil && t.screen.Modes().AltScreen)
++	if t.onAutoQA != nil && t.screen != nil {
++		alt := t.screen.Modes().AltScreen
++		row := t.screen.RowText(t.screen.Cursor().Y)
++		if t.lastQA.consumeAutoCopy(row, p, t.commandReporting || t.folderIntegrationSeen, alt) {
++			t.onAutoQA()
++		}
++	}
  	t.reconcileSelection(generation)
  }
  
-@@ -918,6 +920,9 @@ func (t *terminal) reconcileSelection(generation uint64) {
+@@ -991,6 +1011,9 @@ func (t *terminal) reconcileSelection(generation uint64) {
  // control sequences are ASCII and survive unchanged; a UTF-8 shell is a plain
  // write. zmodem and other binary protocols call shell.Write directly instead.
  func (t *terminal) writeShellInput(p []byte) bool {
@@ -12918,10 +14256,10 @@ index e9b0856f..7929191b 100644
  		// land in the middle of that line. Keep it in order and write it when
 diff --git a/internal/workbench/terminal_qa_copy.go b/internal/workbench/terminal_qa_copy.go
 new file mode 100644
-index 00000000..4e8c3836
+index 00000000..2e4d3316
 --- /dev/null
 +++ b/internal/workbench/terminal_qa_copy.go
-@@ -0,0 +1,179 @@
+@@ -0,0 +1,220 @@
 +package workbench
 +
 +import (
@@ -12938,9 +14276,11 @@ index 00000000..4e8c3836
 +const maxLastQAOutputBytes = 2 << 20 // 2 MiB
 +
 +type terminalLastQA struct {
-+	recording bool
-+	cmdLine   string
-+	rawOut    []byte
++	recording       bool
++	cmdLine         string
++	rawOut          []byte
++	autoCopyPending bool
++	autoCopied      bool
 +}
 +
 +func isPagerPromptLine(line string) bool {
@@ -12965,6 +14305,8 @@ index 00000000..4e8c3836
 +	q.cmdLine = line
 +	q.rawOut = q.rawOut[:0]
 +	q.recording = true
++	q.autoCopyPending = false
++	q.autoCopied = false
 +}
 +
 +func (q *terminalLastQA) onOutput(p []byte, altScreen bool) {
@@ -12979,6 +14321,43 @@ index 00000000..4e8c3836
 +		p = p[:remain]
 +	}
 +	q.rawOut = append(q.rawOut, p...)
++}
++
++func (q *terminalLastQA) markCommandDone() {
++	if q.recording && !q.autoCopied {
++		q.autoCopyPending = true
++	}
++}
++
++func isShellPromptLine(row string) bool {
++	raw := strings.ReplaceAll(row, "\x00", "")
++	s := strings.TrimSpace(raw)
++	if s == "" || isPagerPromptLine(s) {
++		return false
++	}
++	last := s[len(s)-1]
++	if last == '#' || last == '$' || last == '%' || last == '>' {
++		return strings.ContainsAny(s, "@:/~\\") || strings.HasPrefix(s, "PS ")
++	}
++	return strings.HasSuffix(s, "❯") || strings.HasSuffix(s, "➜")
++}
++
++func (q *terminalLastQA) consumeAutoCopy(currentRow string, rawChunk []byte, hasShellIntegration, altScreen bool) bool {
++	if !q.recording || q.autoCopied || altScreen {
++		return false
++	}
++	ready := q.autoCopyPending
++	if !ready && !hasShellIntegration && len(q.rawOut) > 0 && len(rawChunk) > 0 && rawChunk[len(rawChunk)-1] != '\n' {
++		if isShellPromptLine(currentRow) {
++			ready = true
++		}
++	}
++	if !ready {
++		return false
++	}
++	q.autoCopyPending = false
++	q.autoCopied = true
++	return true
 +}
 +
 +func (q *terminalLastQA) text() string {
@@ -13102,10 +14481,10 @@ index 00000000..4e8c3836
 +	return string(buf)
 +}
 diff --git a/internal/workbench/toolbar_dock.go b/internal/workbench/toolbar_dock.go
-index 826a8784..3a80f8bb 100644
+index 773abfc6..8215a37d 100644
 --- a/internal/workbench/toolbar_dock.go
 +++ b/internal/workbench/toolbar_dock.go
-@@ -47,7 +47,7 @@ func (state *State) defaultToolbarDockZone(group toolbarGroup) toolbarDockZone {
+@@ -48,7 +48,7 @@ func (state *State) defaultToolbarDockZone(group toolbarGroup) toolbarDockZone {
  // tools of the files panel stand in the top bar, with the window's other ways
  // in: the panel they open stays at its default side (see panel_side.go).
  func (state *State) defaultToolbarDockZoneFor(group toolbarGroup, key string) toolbarDockZone {
@@ -13115,11 +14494,11 @@ index 826a8784..3a80f8bb 100644
  	}
  	return state.defaultToolbarDockZone(group)
 diff --git a/internal/workbench/toolbar_dock_ui.go b/internal/workbench/toolbar_dock_ui.go
-index 50c8447b..8e86f5d8 100644
+index d43a9445..9a65ace1 100644
 --- a/internal/workbench/toolbar_dock_ui.go
 +++ b/internal/workbench/toolbar_dock_ui.go
-@@ -20,16 +20,19 @@ type toolbarDockSlot struct {
- 	box  ui.Box
+@@ -35,16 +35,19 @@ type toolbarDockTopGroup struct {
+ 	slots   []toolbarDockSlot
  }
  type toolbarDockDrop struct {
 -	valid  bool
@@ -13142,25 +14521,7 @@ index 50c8447b..8e86f5d8 100644
  }
  type toolbarDockUI struct {
  	hits                    [maxBarTools]toolbarDockHit
-@@ -154,7 +157,7 @@ func (state *State) declareToolbarDockTop(c ui.C, probe bool) {
- 	tools, overflow := state.toolbarDockTopTools(&dock.topBuffer)
- 	if probe {
- 		// The measuring pass only needs the same room; it paints nothing.
--		area := ui.Row(c).Shrink(0).MinWidth(barButtonSize).Height(barButtonSize).MarginSides(0, 0, 0, 10).Gap(2)
-+		area := ui.Row(c).Shrink(0).MinWidth(barButtonSize).Height(barButtonSize).MarginSides(0, 0, 0, 0).Gap(2)
- 		area.Children(func() {
- 			for _, tool := range tools {
- 				slotWidth := barButtonSize
-@@ -191,7 +194,7 @@ func (state *State) declareToolbarDockTop(c ui.C, probe bool) {
- 	if width <= 0 {
- 		width = barButtonSize
- 	}
--	area := ui.Row(c).Shrink(0).Width(width).Height(barButtonSize).MarginSides(0, 0, 0, 10).Gap(2)
-+	area := ui.Row(c).Shrink(0).Width(width).Height(barButtonSize).MarginSides(0, 0, 0, 0).Gap(2)
- 	dock.topArea = area
- 	area.Children(func() {
- 		for _, tool := range tools {
-@@ -266,6 +269,9 @@ func (state *State) paintToolbarDockTop(canvas *gfx.Canvas) {
+@@ -299,6 +302,9 @@ func (state *State) paintToolbarDockTop(canvas *gfx.Canvas, group *toolbarDockTo
  // Reserve each physical side independently. Background terminals keep their
  // eventual tool widths; ordinary pages only reserve globally available actions.
  func (state *State) toolbarDockSideReserveFor(left, includeTerminal bool) float32 {
@@ -13170,7 +14531,7 @@ index 50c8447b..8e86f5d8 100644
  	_, hasTerminal := state.terminalToolbarSession()
  	if !hasTerminal && state.noteSidebarVisible() && (state.terminalToolbarPosition == terminalToolbarLeft) == left {
  		return state.terminalToolbarMetrics().railExtent
-@@ -441,8 +447,8 @@ func (state *State) terminalToolbarOffers(session *Session, id gfx.ID) bool {
+@@ -476,8 +482,8 @@ func (state *State) terminalToolbarOffers(session *Session, id gfx.ID) bool {
  	case hitLocalProxyOpen:
  		return state.localProxyActionVisible(session)
  	case hitRemoteStats:
@@ -13181,7 +14542,7 @@ index 50c8447b..8e86f5d8 100644
  	case hitServerLogs:
  		return session.remoteLogHost()
  	case hitMuxToggle:
-@@ -897,6 +903,11 @@ func (state *State) toolbarDockPointer(event gfx.PointerEvent) gfx.EventResult {
+@@ -933,6 +939,11 @@ func (state *State) toolbarDockPointer(event gfx.PointerEvent) gfx.EventResult {
  			}
  			break
  		}
@@ -13193,7 +14554,7 @@ index 50c8447b..8e86f5d8 100644
  	case gfx.PointerMove:
  		if !drag.pressed {
  			return gfx.EventResult{}
-@@ -910,7 +921,11 @@ func (state *State) toolbarDockPointer(event gfx.PointerEvent) gfx.EventResult {
+@@ -946,7 +957,11 @@ func (state *State) toolbarDockPointer(event gfx.PointerEvent) gfx.EventResult {
  			return gfx.EventResult{}
  		}
  		drag.active = true
@@ -13206,7 +14567,7 @@ index 50c8447b..8e86f5d8 100644
  		return gfx.EventResult{Handled: true, Repaint: true}
  	case gfx.PointerExit:
  		if drag.pressed {
-@@ -931,11 +946,18 @@ func (state *State) toolbarDockPointer(event gfx.PointerEvent) gfx.EventResult {
+@@ -967,11 +982,18 @@ func (state *State) toolbarDockPointer(event gfx.PointerEvent) gfx.EventResult {
  			return gfx.EventResult{}
  		}
  		// Keep the source identity available while resolving the final insertion.
@@ -13230,7 +14591,7 @@ index 50c8447b..8e86f5d8 100644
  		}
  		return gfx.EventResult{Handled: true, Repaint: true}
  	}
-@@ -1036,20 +1058,36 @@ func (state *State) drawToolbarDockDrag(d *ui.DrawContext) {
+@@ -1073,20 +1095,36 @@ func (state *State) drawToolbarDockDrag(d *ui.DrawContext) {
  		return
  	}
  	canvas := d.Canvas
@@ -13280,10 +14641,10 @@ index 50c8447b..8e86f5d8 100644
  	box := gfx.Rect{X: drag.at.X + 12, Y: drag.at.Y + 12, Width: 36, Height: 36}
  	box.X = min(box.X, state.viewport.Width-box.Width-4)
 diff --git a/internal/workbench/toolbar_settings.go b/internal/workbench/toolbar_settings.go
-index b79e795f..be323bfc 100644
+index b31a70f9..d3bb6167 100644
 --- a/internal/workbench/toolbar_settings.go
 +++ b/internal/workbench/toolbar_settings.go
-@@ -37,6 +37,9 @@ var toolbarCatalog = [3][]toolbarSpec{
+@@ -38,6 +38,9 @@ var toolbarCatalog = [3][]toolbarSpec{
  		// Latency is a status readout, not an action: it shares the Settings >
  		// Show latency switch and only its dock position and order are saved here.
  		{"latency", hitToolbarLatency, iconLatency},
@@ -13293,21 +14654,21 @@ index b79e795f..be323bfc 100644
  		{"notes", hitNotesPanel, iconNotebook},
  		{"close-pane", hitPaneClose, iconClose}, {"broadcast", hitBroadcast, iconRadio},
  		{"snippets", hitTerminalSnippets, iconSnippets},
-@@ -44,8 +47,7 @@ var toolbarCatalog = [3][]toolbarSpec{
+@@ -45,8 +48,7 @@ var toolbarCatalog = [3][]toolbarSpec{
  		{"record", hitTerminalRecord, iconRecord}, {"export-recording", hitTerminalRecordingExport, iconFilm},
  		{"save-output", hitTerminalSaveOutput, iconSave},
  		{"encoding", hitTerminalEncoding, iconTerminalEncoding},
 -		{"export-log", hitConnExport, iconFileDown}, {"resources", hitRemoteStats, iconGauge},
--		{"files", hitSFTPOpen, iconFolderOpen}, {"local-proxy", hitLocalProxyOpen, iconLocalProxy},
+-		{"files", hitSFTPOpen, iconFolderOpen}, {"screen-mirror", hitADBMirror, iconDesktop}, {"local-proxy", hitLocalProxyOpen, iconLocalProxy},
 +		{"export-log", hitConnExport, iconFileDown}, {"local-proxy", hitLocalProxyOpen, iconLocalProxy},
  		{"file-transfer", hitSFTPDetach, iconSFTPTransfer},
  		{"containers", hitContainerToolsOpen, iconDocker},
  		{"processes", hitProcessToolsOpen, iconProcess},
 diff --git a/internal/workbench/transfer.go b/internal/workbench/transfer.go
-index ed66f8ee..a73805ab 100644
+index 547ae44d..44d4917d 100644
 --- a/internal/workbench/transfer.go
 +++ b/internal/workbench/transfer.go
-@@ -845,14 +845,14 @@ func defaultDownloadDirectory() string {
+@@ -886,14 +886,14 @@ func defaultDownloadDirectory() string {
  
  func downloadDirectoryFromPlaces(home string, places []sftpLocalPlace) string {
  	for _, place := range places {
@@ -13325,10 +14686,10 @@ index ed66f8ee..a73805ab 100644
  
  // downloadsDirectory is the user's Downloads folder, or empty when there is none.
 diff --git a/internal/workbench/transfer_center_bulk.go b/internal/workbench/transfer_center_bulk.go
-index 22274eb6..cb8e030d 100644
+index 4b90950c..a567f015 100644
 --- a/internal/workbench/transfer_center_bulk.go
 +++ b/internal/workbench/transfer_center_bulk.go
-@@ -112,11 +112,9 @@ func transferEntryGroup(entry *transferEntry) int {
+@@ -113,11 +113,9 @@ func transferEntryGroup(entry *transferEntry) int {
  // The compact card summarizes all transfers. Saved filters and collapsed groups
  // belong to the full history and must not suppress automatic progress notices.
  func (state *State) openTransferCenterForQueued() {
@@ -13344,10 +14705,10 @@ index 22274eb6..cb8e030d 100644
  
  func (state *State) showTransferConflict(view *sftpView) {
 diff --git a/internal/workbench/workbench.go b/internal/workbench/workbench.go
-index 66741ea1..a5236ce9 100644
+index 8a5fc47b..8dc87766 100644
 --- a/internal/workbench/workbench.go
 +++ b/internal/workbench/workbench.go
-@@ -33,6 +33,7 @@ import (
+@@ -34,6 +34,7 @@ import (
  
  var (
  	hitHosts                   = tree.ID(shellHits, "hosts")
@@ -13355,7 +14716,7 @@ index 66741ea1..a5236ce9 100644
  	hitHostListBar             = tree.ID(shellHits, "host-list-bar")
  	hitWorkspaces              = tree.ID(shellHits, "workspaces")
  	hitKeychain                = tree.ID(shellHits, "keychain")
-@@ -331,7 +332,11 @@ var (
+@@ -335,7 +336,11 @@ var (
  	hitSFTPOpen            = tree.ID(sftpHits, "sftp-open")
  	hitSFTPClose           = tree.ID(sftpHits, "sftp-close")
  	hitSFTPUp              = tree.ID(sftpHits, "sftp-up")
@@ -13367,15 +14728,16 @@ index 66741ea1..a5236ce9 100644
  	hitSFTPFollowToggle    = tree.ID(sftpHits, "sftp-follow-toggle")
  	hitSFTPDownload        = tree.ID(sftpHits, "sftp-download")
  	hitSFTPUpload          = tree.ID(sftpHits, "sftp-upload")
-@@ -563,6 +568,7 @@ type State struct {
+@@ -581,6 +586,8 @@ type State struct {
  	tabOrientation         tabOrientation
  	horizontalTabWidth     int
  	tabDoubleClick         tabDoubleClickAction
 +	windowBarDoubleClick   windowBarDoubleClickAction
++	quickQAMode            quickQAMode
  	tabNumbers             bool // each tab shows its place number next to the name
  	// hiddenNav is the set of page rows the sidebar leaves out. Hiding is the
  	// entry only: the page keeps its section, shortcuts and command entry.
-@@ -642,6 +648,8 @@ type State struct {
+@@ -662,6 +669,8 @@ type State struct {
  	bastionAllCountText    string
  	proxyBatch             proxyBatchAssociateDialog
  	activeSection          uint8
@@ -13384,7 +14746,7 @@ index 66741ea1..a5236ce9 100644
  	hostFilterOn           bool   // only the group named hostFilter is listed
  	hostFilter             string // a group name; empty is the unnamed bucket
  	hostFilterMenu         bool   // the chips that did not fit, as a menu
-@@ -657,6 +665,7 @@ type State struct {
+@@ -677,6 +686,7 @@ type State struct {
  	hostGroupCopy     bool
  	hostClipboard     []uint32
  	hostBlankMenu     hostBlankMenu
@@ -13392,15 +14754,15 @@ index 66741ea1..a5236ce9 100644
  	hostSelectionText string
  	// inputGapNote is the last terminal input gap reported to the log, so a
  	// paint that keeps asking for a surface that cannot exist logs it once.
-@@ -667,6 +676,7 @@ type State struct {
+@@ -687,6 +697,7 @@ type State struct {
  	hostGroups         []hostGroup
  	hostSide           hostCatalogSide
- 	systemUserHint     systemUserHintCache
+ 	hostLoginHint      hostDefaultUserHintCache
 +	gestures           mouseGestureState
  	hostsPanel         hostsPanel
+ 	adbMirroring       map[string]bool
  	// panelDocks is the edge each side panel is docked to (dock_plan.go), and
- 	// dockDragPanel is 1 plus the panel whose divider the pointer holds.
-@@ -985,9 +995,13 @@ type State struct {
+@@ -1011,9 +1022,13 @@ type State struct {
  	sftpTransferAutoOpenOff bool
  	// filePreviewMB bounds what a document window loads, in megabytes. The Files
  	// settings choose it with a stepper that has no upper bound.
@@ -13417,7 +14779,7 @@ index 66741ea1..a5236ce9 100644
  	// sftpTypeIcons is the system icon of each file extension, shared by every
  	// row and every listing. A nil map means none has been asked for yet.
  	sftpTypeIcons map[string]*fileIconSlot
-@@ -995,34 +1009,54 @@ type State struct {
+@@ -1021,35 +1036,56 @@ type State struct {
  	// sftpColumnModifiedText and sftpColumnShortText are what the modification
  	// time and its year-less form measure at the current interface font and
  	// text size, refreshed on every paint.
@@ -13429,6 +14791,7 @@ index 66741ea1..a5236ce9 100644
 -	sftpFilesSettings       sftpFilesSettingsCache
 -	sftpDownloadDirectory   string
 -	sftpDownloadByHostDate  bool
+-	terminalReceiveQuiet    bool           // terminal receives skip the offer dialog; needs a default download folder
 -	defaultEditor           ExternalEditor // hands remote folders to this computer's editor
 -	customEditorPath        string
 -	monitorRect             gfx.Rect
@@ -13457,6 +14820,7 @@ index 66741ea1..a5236ce9 100644
 +	sftpFilesSettings        sftpFilesSettingsCache
 +	sftpDownloadDirectory    string
 +	sftpDownloadByHostDate   bool
++	terminalReceiveQuiet     bool           // terminal receives skip the offer dialog; needs a default download folder
 +	defaultEditor            ExternalEditor // hands remote folders to this computer's editor
 +	customEditorPath         string
 +	monitorRect              gfx.Rect
@@ -13491,6 +14855,7 @@ index 66741ea1..a5236ce9 100644
 +	sftpAddrGapDefault       float32
 +	sftpAddrGapDefaultSet    bool
 +	pxDefaultPop             pxDefaultPopover
++	sftpNav                  sftpNavEnhanceState
 +	sftpPanelDefaultWidth    float32
 +	sftpPanelDefaultWidthSet bool
 +	contextDividerDragY      float32
@@ -13500,7 +14865,7 @@ index 66741ea1..a5236ce9 100644
  
  	terminalDirectoryDirty bool
  	// terminalCursorSteady keeps the terminal cursor from blinking.
-@@ -1257,6 +1291,7 @@ type State struct {
+@@ -1293,6 +1329,7 @@ type State struct {
  	// window buttons cover, as the last paint's canvas reported them: none in
  	// full screen.
  	titlebarLeading, titlebarTrailing float32
@@ -13508,7 +14873,7 @@ index 66741ea1..a5236ce9 100644
  	cellWidth, cellHeight             float32
  	// cellPixelWidth and cellPixelHeight are one cell in device pixels as last
  	// handed to the screens and shells; see syncCellPixels.
-@@ -1442,54 +1477,69 @@ func (state *State) Close() {
+@@ -1481,56 +1518,72 @@ func (state *State) Close() {
  func New(options Options) *State {
  	messages := i18n.For(i18n.English)
  	state := &State{
@@ -13569,6 +14934,7 @@ index 66741ea1..a5236ce9 100644
 +		tabTitleMode:         tabTitleConnection,
 +		tabDoubleClick:       tabDoubleClickRename,
 +		windowBarDoubleClick: windowBarDoubleClickTerminal,
++		quickQAMode:          quickQAManual,
 +		startupReuse:         false,
 +		startupEnabled:       true,
  		// The defaults a fresh window starts from, before the saved state is
@@ -13583,6 +14949,8 @@ index 66741ea1..a5236ce9 100644
 -		terminalClipboard:     defaultTerminalClipboard,
 -		terminalIntense:       defaultTerminalIntense,
 -		shortcuts:             defaultShortcuts(),
+-		globalToggleShortcut:  defaultGlobalToggleShortcut(),
+-		globalToggleText:      chordLabel(defaultGlobalToggleShortcut()),
 -		terminalSchemes:       [2]string{defaultSchemeID, defaultSchemeID},
 -		localProxyPort:        defaultLocalProxyPort,
 -		lookupSystemProxy:     systemproxy.Lookup,
@@ -13614,6 +14982,8 @@ index 66741ea1..a5236ce9 100644
 +		terminalClipboard:       defaultTerminalClipboard,
 +		terminalIntense:         defaultTerminalIntense,
 +		shortcuts:               defaultShortcuts(),
++		globalToggleShortcut:    defaultGlobalToggleShortcut(),
++		globalToggleText:        chordLabel(defaultGlobalToggleShortcut()),
 +		terminalSchemes:         [2]string{defaultSchemeID, defaultSchemeID},
 +		localProxyPort:          defaultLocalProxyPort,
 +		lookupSystemProxy:       systemproxy.Lookup,
@@ -13624,7 +14994,7 @@ index 66741ea1..a5236ce9 100644
  	}
  	state.localShellMenu.defaultWSLDistro = localshell.DefaultWSLDistro()
  	state.localShellMenu.discover = options.InstalledShells
-@@ -2064,6 +2114,12 @@ func (state *State) click(id gfx.ID, feedback bool) {
+@@ -2127,6 +2180,12 @@ func (state *State) click(id gfx.ID, feedback bool) {
  	if state.pasteLineDelayEdit.editing && id != hitSettingsPasteLineDelayValue {
  		state.commitPasteLineDelayEdit()
  	}
@@ -13637,7 +15007,7 @@ index 66741ea1..a5236ce9 100644
  	if state.scrollbackEdit.editing && id != hitSettingsScrollbackValue && id != hitSettingsScrollbackMinus && id != hitSettingsScrollbackPlus {
  		state.commitScrollbackEdit()
  	}
-@@ -2402,7 +2458,9 @@ func (state *State) click(id gfx.ID, feedback bool) {
+@@ -2465,7 +2524,9 @@ func (state *State) click(id gfx.ID, feedback bool) {
  		}
  	case id.Scope() == connHits:
  		state.clickConnection(id)
@@ -13648,7 +15018,7 @@ index 66741ea1..a5236ce9 100644
  		if session, ok := state.sessionByIDPointer(state.activeSessionID); ok {
  			state.suspendIdleSFTP(session)
  		}
-@@ -2802,6 +2860,9 @@ func (state *State) closeWorkspaceNow(id layoutcore.WorkspaceID) {
+@@ -2873,6 +2934,9 @@ func (state *State) closeWorkspaceNow(id layoutcore.WorkspaceID) {
  	delete(state.managedWorkspaceLayouts, id)
  	state.clearWorkspaceBroadcast(id)
  	for _, sessionID := range sessions {
@@ -13658,7 +15028,7 @@ index 66741ea1..a5236ce9 100644
  		state.closeSession(uint32(sessionID))
  	}
  	state.syncActiveSession()
-@@ -3073,12 +3134,28 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
+@@ -3148,12 +3212,31 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
  		}
  		return gfx.EventResult{Handled: true}
  	}
@@ -13684,10 +15054,13 @@ index 66741ea1..a5236ce9 100644
 +	if state.handleHomeButtonContextMenu(event) {
 +		return gfx.EventResult{Handled: true, Repaint: true}
 +	}
++	if result := state.handleSFTPNavEnhancePointer(nil, event); result.Handled {
++		return result
++	}
  	// A drag owns the pointer from the press it captures to its release: the
  	// panes may change size on every motion, and the shells wait for the end.
  	switch event.Kind {
-@@ -3087,6 +3164,11 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
+@@ -3162,6 +3245,11 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
  			state.pointerHeld = true
  		}
  	case gfx.PointerUp, gfx.PointerExit:
@@ -13699,7 +15072,7 @@ index 66741ea1..a5236ce9 100644
  		if state.pointerHeld {
  			state.pointerHeld = false
  			state.flushShellSizes()
-@@ -3099,9 +3181,6 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
+@@ -3174,9 +3262,6 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
  		return gfx.EventResult{Handled: true}
  	}
  	defer state.afterEvent(&outcome)
@@ -13709,7 +15082,7 @@ index 66741ea1..a5236ce9 100644
  	if event.Kind == gfx.PointerDown && event.Target.IsZero() {
  		// A press on bare ground blurs the window; with a desktop holding the keyboard the
  		// keyboard stays the desktop's, as after a click on one of Motty's controls.
-@@ -3271,6 +3350,12 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
+@@ -3346,6 +3431,12 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
  	if result, handled := state.stepperPointer(event, settingsTerminal, hitSettingsPasteLineDelayValue, state.beginPasteLineDelayEdit); handled {
  		return result
  	}
@@ -13722,7 +15095,7 @@ index 66741ea1..a5236ce9 100644
  	if result, handled := state.stepperPointer(event, settingsTerminal, hitSettingsScrollbackValue, state.beginScrollbackEdit); handled {
  		return result
  	}
-@@ -3285,6 +3370,16 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
+@@ -3360,6 +3451,16 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
  			return result
  		}
  	}
@@ -13739,7 +15112,7 @@ index 66741ea1..a5236ce9 100644
  	if result, handled := state.monitorPointer(event); handled {
  		return result
  	}
-@@ -3433,10 +3528,23 @@ func (state *State) pointer(event gfx.PointerEvent) gfx.EventResult {
+@@ -3511,10 +3612,23 @@ func (state *State) pointer(event gfx.PointerEvent) gfx.EventResult {
  			return state.desktopPointer(session, event)
  		}
  	}
@@ -13766,7 +15139,7 @@ index 66741ea1..a5236ce9 100644
  		return result
  	}
  	if result, handled := state.sftpRowPointer(event); handled {
-@@ -3514,6 +3622,9 @@ func (state *State) Key(event gfx.KeyEvent) (outcome gfx.EventResult) {
+@@ -3592,6 +3706,9 @@ func (state *State) Key(event gfx.KeyEvent) (outcome gfx.EventResult) {
  		result.Handled = true
  		return result
  	}
@@ -13776,17 +15149,20 @@ index 66741ea1..a5236ce9 100644
  	if state.noteExit != nil {
  		return state.noteExitKey(event)
  	}
-@@ -3526,6 +3637,9 @@ func (state *State) Key(event gfx.KeyEvent) (outcome gfx.EventResult) {
+@@ -3604,6 +3721,12 @@ func (state *State) Key(event gfx.KeyEvent) (outcome gfx.EventResult) {
  			return result
  		}
  	}
++	if result, handled := state.sftpNavEnhanceKey(nil, event); handled {
++		return result
++	}
 +	if result, handled := state.pxDefaultPopoverKey(nil, event); handled {
 +		return result
 +	}
  	if state.modal == modalNone && state.terminalPage() {
  		if view := state.workspaceRemoteLogs(state.deck.ActiveWorkspace()); view != nil && view.formMode == remoteLogFormNone {
  			if event.Target == hitRemoteLogOutput {
-@@ -4243,3 +4357,45 @@ func (state *State) isHostRow(id gfx.ID) bool {
+@@ -4321,3 +4444,45 @@ func (state *State) isHostRow(id gfx.ID) bool {
  	_, ok := state.hostForRow(id)
  	return ok
  }
@@ -13833,10 +15209,10 @@ index 66741ea1..a5236ce9 100644
 +	return sectionHosts, false
 +}
 diff --git a/internal/workbench/workspace_layout.go b/internal/workbench/workspace_layout.go
-index ef45b57f..ca4012fa 100644
+index 8bd54c82..f36320c6 100644
 --- a/internal/workbench/workspace_layout.go
 +++ b/internal/workbench/workspace_layout.go
-@@ -397,7 +397,23 @@ func (state *State) ensureSessionContextSFTP(session *Session) {
+@@ -442,7 +442,23 @@ func (state *State) ensureSessionContextSFTP(session *Session) {
  		return
  	}
  	if session.ID == state.activeSessionID {
@@ -13874,7 +15250,7 @@ index b000cbbb..07ad2083 100644
  			visible[count] = tool
  			count++
 diff --git a/internal/workbench/workspace_ui.go b/internal/workbench/workspace_ui.go
-index 6cf0bc9a..b5fd049f 100644
+index b1e9fa98..c1805191 100644
 --- a/internal/workbench/workspace_ui.go
 +++ b/internal/workbench/workspace_ui.go
 @@ -1,6 +1,8 @@
@@ -13898,7 +15274,7 @@ index 6cf0bc9a..b5fd049f 100644
 @@ -493,6 +495,7 @@ func (state *State) declareContextPanel(c ui.C) {
  	state.declareDockHandle(c, sidePanelFiles, plan.rect(sidePanelFiles), infoBarHeight)
  	state.declareContextPanelBody(c, plan.rect(sidePanelFiles), gfx.Point{}, session)
- 	state.declareDockDivider(c, sidePanelFiles, state.messages.SFTPFiles, plan.at[sidePanelFiles].Divider, gfx.Point{}, true)
+ 	state.declareDockPlacement(c, sidePanelFiles, state.messages.SFTPFiles, plan.at[sidePanelFiles])
 +	state.declarePxDefaultPopoverAt(c, pxDefaultSFTPPanelWidth, nil, state.pxDefaultPop.pointAnchor)
  	state.contextPanelScope = tree.Sub(tree.Feature(shellPageRoot), tree.Name(contextPanelPart))
  	if session != nil && session.files != nil && session.files.dialog != sftpDialogNone {
