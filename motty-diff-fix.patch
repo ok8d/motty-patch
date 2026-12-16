@@ -4061,6 +4061,34 @@ index 00000000..a68c9b53
 +func (b *boundedBuffer) String() string {
 +	return b.buf.String()
 +}
+diff --git a/internal/remotestats/details.go b/internal/remotestats/details.go
+index 41ea6b5c..0e1ce53b 100644
+--- a/internal/remotestats/details.go
++++ b/internal/remotestats/details.go
+@@ -146,7 +146,7 @@ func startDetails(runner DetailRunner, notify func(), seconds int, command strin
+ 		var previous Details
+ 		var previousAt time.Time
+ 		for {
+-			request, finish := context.WithTimeout(ctx, 4*time.Second)
++			request, finish := context.WithTimeout(ctx, 10*time.Second)
+ 			data, err := runner.RunCommand(request, command, maxDetailsOutput)
+ 			finish()
+ 			if ctx.Err() != nil {
+diff --git a/internal/remotestats/worker.go b/internal/remotestats/worker.go
+index de7e137b..27dbee77 100644
+--- a/internal/remotestats/worker.go
++++ b/internal/remotestats/worker.go
+@@ -11,8 +11,8 @@ import (
+ const (
+ 	// The first reading waits for the shell to start, which a heavy login
+ 	// script can slow; later ones are a second apart.
+-	firstReadingTimeout = 10 * time.Second
+-	readingTimeout      = 5 * time.Second
++	firstReadingTimeout = 20 * time.Second
++	readingTimeout      = 12 * time.Second
+ )
+ 
+ // Result is one completed sample. An error is terminal for the worker so a
 diff --git a/internal/sftpclient/local_name.go b/internal/sftpclient/local_name.go
 index 3514260b..2b98ee1c 100644
 --- a/internal/sftpclient/local_name.go
@@ -4083,7 +4111,7 @@ index 3514260b..2b98ee1c 100644
  	for _, r := range name {
  		switch {
 diff --git a/internal/sftpclient/worker.go b/internal/sftpclient/worker.go
-index de736f6e..14974ff3 100644
+index de736f6e..b4687f16 100644
 --- a/internal/sftpclient/worker.go
 +++ b/internal/sftpclient/worker.go
 @@ -8,6 +8,7 @@ import (
@@ -4103,7 +4131,7 @@ index de736f6e..14974ff3 100644
  	// ErrInterrupted reports a transfer a lost connection stopped. Its partial
  	// file is kept, and a worker opened on the same server can continue it.
  	ErrInterrupted = errors.New("sftp: connection interrupted the transfer")
-@@ -2012,9 +2015,13 @@ func (worker *Worker) execute(next request) Result {
+@@ -2012,9 +2015,17 @@ func (worker *Worker) execute(next request) Result {
  		// A finalization timeout invalidates the subsystem itself; that must not
  		// turn the reason the user saw into a user cancellation. An explicit
  		// cancellation still wins over the timeout.
@@ -4112,13 +4140,87 @@ index de736f6e..14974ff3 100644
  			result.Err = ErrCanceled
  		}
 +	} else if isBrokenSFTPChannelError(result.Err) {
-+		if dead := worker.invalidate(); dead != nil {
-+			go func() { _ = dead.Close() }()
++		if errors.Is(result.Err, ErrListTimeout) {
++			if !worker.hasActiveTransfers() {
++				worker.dropClientDetached(client)
++			}
++		} else if dead := worker.invalidate(); dead != nil {
++			closeDetached(dead)
 +		}
  	}
  	return result
  }
-@@ -2082,15 +2089,72 @@ func (worker *Worker) listStartupFolder(client Remote, directory, fallback strin
+@@ -2038,6 +2049,62 @@ func (worker *Worker) dropClient(stale Remote) {
+ 	}
+ }
+ 
++func (worker *Worker) hasActiveTransfersLocked() bool {
++	for index := range worker.transfers {
++		record := &worker.transfers[index]
++		if record.active {
++			return true
++		}
++		switch record.snapshot.State {
++		case TransferRunning, TransferQueued, TransferPaused:
++			return true
++		}
++	}
++	return false
++}
++
++func (worker *Worker) hasActiveTransfers() bool {
++	worker.mu.Lock()
++	defer worker.mu.Unlock()
++	return worker.hasActiveTransfersLocked()
++}
++
++// HasActiveTransfers 报告当前 worker 是否存在进行中/排队中/已暂停的传输任务。
++func (worker *Worker) HasActiveTransfers() bool {
++	return worker.hasActiveTransfers()
++}
++
++func (worker *Worker) dropClientDetached(stale Remote) {
++	if stale == nil {
++		return
++	}
++	worker.mu.Lock()
++	matched := worker.client == stale
++	if matched {
++		worker.client = nil
++	}
++	worker.mu.Unlock()
++	if matched {
++		closeDetached(stale)
++	}
++}
++
++// ResetClientForList 在没有活跃传输时安全丢弃停滞的 SFTP 客户端，避免中断正在进行的传输。
++func (worker *Worker) ResetClientForList() bool {
++	worker.mu.Lock()
++	if worker.hasActiveTransfersLocked() {
++		worker.mu.Unlock()
++		return false
++	}
++	client := worker.client
++	worker.client = nil
++	worker.mu.Unlock()
++	if client != nil {
++		closeDetached(client)
++	}
++	return true
++}
++
+ func (worker *Worker) remote(generation uint64) (Remote, error) {
+ 	worker.mu.Lock()
+ 	client := worker.client
+@@ -2076,21 +2143,78 @@ func (worker *Worker) listStartupFolder(client Remote, directory, fallback strin
+ 		directory = path.Join(cwd, directory)
+ 	}
+ 	resolved, entries, err := worker.list(client, directory, generation)
+-	if err == nil || worker.canceled(generation) {
++	if err == nil || worker.canceled(generation) || errors.Is(err, ErrListTimeout) || isBrokenSFTPChannelError(err) {
+ 		return resolved, entries, err
+ 	}
  	return worker.list(client, fallback, generation)
  }
  
@@ -4127,7 +4229,7 @@ index de736f6e..14974ff3 100644
 -		resolved, err := client.Getwd()
 -		if err != nil {
 -			return "", nil, err
-+const sftpListTimeout = 15 * time.Second
++const sftpListTimeout = 30 * time.Second
 +
 +// isBrokenSFTPChannelError 判断错误是否属于底层 SFTP 通道失效，失效时自动重建子系统。
 +func isBrokenSFTPChannelError(err error) bool {
@@ -4186,8 +4288,8 @@ index de736f6e..14974ff3 100644
 +		if worker.canceled(generation) {
 +			return remotePath, nil, ErrCanceled
 +		}
-+		if dead := worker.invalidate(); dead != nil {
-+			go func() { _ = dead.Close() }()
++		if !worker.hasActiveTransfers() {
++			worker.dropClientDetached(client)
 +		}
 +		return remotePath, nil, ErrListTimeout
 +	}
@@ -4198,7 +4300,7 @@ index de736f6e..14974ff3 100644
  	if err != nil {
  		return remotePath, nil, err
  	}
-@@ -2111,14 +2175,7 @@ const maxNameEntries = 2048
+@@ -2111,14 +2235,7 @@ const maxNameEntries = 2048
  // symbolic link is not followed, so it is offered as a name without a trailing
  // slash; opening it after typing the slash still works.
  func (worker *Worker) listNames(client Remote, remotePath string, generation uint64) (string, []Entry, error) {
@@ -4214,7 +4316,7 @@ index de736f6e..14974ff3 100644
  	if err != nil {
  		return remotePath, nil, err
  	}
-@@ -2182,6 +2239,13 @@ func (worker *Worker) idNames(client Remote) IDNames {
+@@ -2182,6 +2299,13 @@ func (worker *Worker) idNames(client Remote) IDNames {
  func (worker *Worker) resolveLinks(job linkJob) {
  	worker.describeLinks(job.client, job.directory, job.entries, job.generation)
  	if worker.canceled(job.generation) {
@@ -4228,7 +4330,7 @@ index de736f6e..14974ff3 100644
  		return
  	}
  	// Resolving a link can reveal that it points at a folder. The listing's
-@@ -6108,7 +6172,125 @@ func rename(client Remote, oldPath, newPath string) error {
+@@ -6108,7 +6232,125 @@ func rename(client Remote, oldPath, newPath string) error {
  	if !ok {
  		return fmt.Errorf("sftp: rename is not supported by the remote")
  	}
@@ -4378,6 +4480,241 @@ index 43c7f4eb..2fd44fb7 100644
  // runCommand starts command and waits for it. The output is stdout, plus
  // stderr when withStderr, and is returned even when the command did not finish.
  func (conn *Conn) runCommand(ctx context.Context, command string, maxOutputBytes int, withStderr bool) (data []byte, exceeded bool, err error) {
+diff --git a/internal/term/logical_line.go b/internal/term/logical_line.go
+index 0230e6d7..6cb99816 100644
+--- a/internal/term/logical_line.go
++++ b/internal/term/logical_line.go
+@@ -220,14 +220,25 @@ func (t *Terminal) LogicalLineNumbers(numbers []uint64, heads []bool) ([]uint64,
+ 		return numbers, heads
+ 	}
+ 	top := t.histCount - t.view
++	total := t.bufferLineCount()
++	if top >= total {
++		for row := range numbers {
++			numbers[row], heads[row] = 0, false
++		}
++		return numbers, heads
++	}
+ 	count := t.logicalLineNumber(top)
+-	for i := top; i < top+t.rows; i++ {
++	limit := min(top+t.rows, total)
++	for i := top; i < limit; i++ {
+ 		head := t.lineHead(i)
+ 		if i > top && head {
+ 			count++
+ 		}
+ 		numbers[i-top], heads[i-top] = count, head
+ 	}
++	for i := limit; i < top+t.rows; i++ {
++		numbers[i-top], heads[i-top] = 0, false
++	}
+ 	return numbers, heads
+ }
+ 
+diff --git a/internal/term/resize.go b/internal/term/resize.go
+index 959e60ad..733bd078 100644
+--- a/internal/term/resize.go
++++ b/internal/term/resize.go
+@@ -486,7 +486,7 @@ func (t *Terminal) refillHistory(lines []*line) {
+ 		t.histBytes += lineHistoryBytes(l)
+ 	}
+ 	t.trimHistory()
+-	t.view = min(t.view, t.histCount)
++	t.view = clampInt(t.view, t.MinViewOffset(), t.histCount)
+ }
+ 
+ // trimForHistory drops l's trailing empty cells, as history stores them.
+diff --git a/internal/term/search.go b/internal/term/search.go
+index caa505db..a2b9f5ab 100644
+--- a/internal/term/search.go
++++ b/internal/term/search.go
+@@ -110,7 +110,11 @@ func (t *Terminal) SearchFromWith(dst []SearchMatch, query string, options Searc
+ // SearchView finds case-sensitive matches in the visible rows, reusing dst.
+ func (t *Terminal) SearchView(dst []SearchMatch, query string) []SearchMatch {
+ 	dst = dst[:0]
+-	t.search(query, SearchOptions{MatchCase: true}, t.ViewLine(0), t.ViewLine(t.rows-1)+1, func(match SearchMatch) {
++	last := t.ViewLine(t.rows - 1)
++	if last < 0 {
++		last = t.bufferLineCount() - 1
++	}
++	t.search(query, SearchOptions{MatchCase: true}, t.ViewLine(0), last+1, func(match SearchMatch) {
+ 		dst = append(dst, match)
+ 	})
+ 	return dst
+@@ -366,7 +370,11 @@ func (t *Terminal) ViewLine(row int) int {
+ 	if t.onAlt {
+ 		return row
+ 	}
+-	return t.histCount - t.view + row
++	idx := t.histCount - t.view + row
++	if idx < 0 || idx >= t.bufferLineCount() {
++		return -1
++	}
++	return idx
+ }
+ 
+ // RevealLine scrolls the main-screen view to include line, centered when the
+diff --git a/internal/term/selection.go b/internal/term/selection.go
+index f91bc843..1bcf683b 100644
+--- a/internal/term/selection.go
++++ b/internal/term/selection.go
+@@ -29,6 +29,15 @@ func (t *Terminal) PointAt(position Position) Point {
+ 	return Point{Line: t.LineNumber(position.Row), Column: position.Column}
+ }
+ 
++// ClampPoint clamps point into the retained buffer's valid line and column range.
++func (t *Terminal) ClampPoint(point Point) Point {
++	base, count := t.lineBase(), uint64(t.bufferLineCount())
++	if count == 0 {
++		return point
++	}
++	return t.clampPoint(point, base, count)
++}
++
+ // SelectedText returns the cells between two inclusive visible positions.
+ // Soft-wrapped rows are joined; hard line endings remain newlines.
+ func (t *Terminal) SelectedText(anchor, focus Position) string {
+diff --git a/internal/term/terminal.go b/internal/term/terminal.go
+index 6bff13d3..a3527f97 100644
+--- a/internal/term/terminal.go
++++ b/internal/term/terminal.go
+@@ -180,6 +180,7 @@ type Terminal struct {
+ 	histBudget int    // an explicit byte budget; 0 follows the line limit, see historyBudget
+ 	histSpare  *line  // an evicted line to reuse, so a budget-bound history does not allocate per line
+ 	view       int    // how many lines the view is scrolled back
++	overscrollPercent int
+ 	scrolled   uint64 // lines ever pushed into history, kept or dropped
+ 	// droppedContinuations counts the soft-wrap continuations among the lines
+ 	// the buffer has dropped, and droppedWrapped remembers whether that last
+@@ -301,7 +302,8 @@ type Terminal struct {
+ // New returns a terminal of the given size keeping at most scrollback lines of
+ // history. A scrollback of 0 keeps none.
+ func New(cols, rows, scrollback int) *Terminal {
+-	t := &Terminal{histMax: max(scrollback, 0), cursorFromProgram: true}
++	t := &Terminal{
++		overscrollPercent: 50,histMax: max(scrollback, 0), cursorFromProgram: true}
+ 	t.cols = clampInt(cols, 1, maxCols)
+ 	t.rows = clampInt(rows, 1, maxRows)
+ 	t.main.lines = t.blankLines(t.rows)
+@@ -503,7 +505,7 @@ func (t *Terminal) SetScrollbackLimit(limit int) {
+ 	t.histHead = 0
+ 	t.histCount = count
+ 	t.histBytes = t.historyBytes()
+-	t.view = min(t.view, count)
++	t.view = clampInt(t.view, t.MinViewOffset(), count)
+ 	t.trimHistory()
+ 	if t.main.saved.valid && t.main.saved.y < -t.histCount {
+ 		t.main.saved.y = -t.histCount
+@@ -514,13 +516,44 @@ func (t *Terminal) SetScrollbackLimit(limit int) {
+ // ViewOffset is how many lines the view is scrolled back from the live screen.
+ func (t *Terminal) ViewOffset() int { return t.view }
+ 
++// OverscrollPercent reports the configured bottom overscroll depth (0-100).
++func (t *Terminal) OverscrollPercent() int { return t.overscrollPercent }
++
++// SetOverscrollPercent sets the bottom overscroll depth (0-100, 0 disables overscroll)
++// and clamps the current view offset to the new range.
++func (t *Terminal) SetOverscrollPercent(percent int) {
++	percent = clampInt(percent, 0, 100)
++	if t.overscrollPercent == percent {
++		return
++	}
++	t.overscrollPercent = percent
++	view := clampInt(t.view, t.MinViewOffset(), t.histCount)
++	if view != t.view {
++		t.view = view
++		t.viewVersion++
++	}
++}
++
++// MinViewOffset is the lowest view offset allowed (negative when overscrolled
++// upward so the bottom of the screen rises up to overscrollPercent of the viewport).
++func (t *Terminal) MinViewOffset() int {
++	if t.onAlt || t.rows <= 1 || t.overscrollPercent <= 0 {
++		return 0
++	}
++	lines := (t.rows * t.overscrollPercent) / 100
++	if lines >= t.rows {
++		lines = t.rows - 1
++	}
++	return -lines
++}
++
+ // Scroll moves the view by lines (positive goes back into history) and reports
+ // whether it moved. The alternate screen has no history.
+ func (t *Terminal) Scroll(lines int) bool {
+ 	if t.onAlt {
+ 		return false
+ 	}
+-	view := clampInt(t.view+lines, 0, t.histCount)
++	view := clampInt(t.view+lines, t.MinViewOffset(), t.histCount)
+ 	if view == t.view {
+ 		return false
+ 	}
+@@ -537,7 +570,7 @@ func (t *Terminal) ScrollToBottom() bool { return t.Scroll(-t.view) }
+ // cursor line is off screen.
+ func (t *Terminal) Cursor() Cursor {
+ 	row := t.cy + t.view
+-	return Cursor{X: t.cx, Y: row, Visible: t.modes.CursorVisible && row < t.rows, Style: t.cursor, Steady: t.cursorSteady}
++	return Cursor{X: t.cx, Y: row, Visible: t.modes.CursorVisible && row >= 0 && row < t.rows, Style: t.cursor, Steady: t.cursorSteady}
+ }
+ 
+ // Row returns view row i (0 is the top).
+@@ -570,10 +603,17 @@ func (t *Terminal) rowOf(l *line) Row {
+ 
+ func (t *Terminal) lineAt(i int) *line {
+ 	k := t.histCount - t.view + i
++	if k < 0 {
++		return &line{}
++	}
+ 	if k < t.histCount {
+ 		return t.histAt(k)
+ 	}
+-	return t.scr.lines[k-t.histCount]
++	scrRow := k - t.histCount
++	if scrRow >= len(t.scr.lines) {
++		return &line{}
++	}
++	return t.scr.lines[scrRow]
+ }
+ 
+ func (t *Terminal) histAt(i int) *line { return t.hist[(t.histHead+i)%len(t.hist)] }
+@@ -651,7 +691,7 @@ func (t *Terminal) trimHistory() {
+ 		}
+ 		t.dropOldest()
+ 	}
+-	t.view = min(t.view, t.histCount)
++	t.view = clampInt(t.view, t.MinViewOffset(), t.histCount)
+ }
+ 
+ // SetDefaultCursor sets the shape the cursor takes until a program asks for
+@@ -997,7 +1037,7 @@ func (t *Terminal) pushHistory(l *line) {
+ 		t.view++
+ 	}
+ 	t.trimHistory()
+-	t.view = min(t.view, t.histCount)
++	t.view = clampInt(t.view, t.MinViewOffset(), t.histCount)
+ }
+ 
+ // popHistory removes the newest history line and returns it widened to the
+@@ -1020,7 +1060,7 @@ func (t *Terminal) popHistory() *line {
+ 	}
+ 	t.fitCols(l)
+ 	l.used = len(l.cells)
+-	t.view = min(t.view, t.histCount)
++	t.view = clampInt(t.view, t.MinViewOffset(), t.histCount)
+ 	return l
+ }
+ 
+@@ -1138,7 +1178,7 @@ func (t *Terminal) Resize(cols, rows int) {
+ 	t.cx = min(t.cx, cols-1)
+ 	t.cy = clampInt(t.cy, 0, rows-1)
+ 	t.pend = false
+-	t.view = min(t.view, t.histCount)
++	t.view = clampInt(t.view, t.MinViewOffset(), t.histCount)
+ 	t.version++
+ 	t.reflowEpoch++
+ }
 diff --git a/internal/workbench/application_theme_preview.go b/internal/workbench/application_theme_preview.go
 index c88aa8c8..bb6577cd 100644
 --- a/internal/workbench/application_theme_preview.go
@@ -6174,7 +6511,7 @@ index 8afb9512..104a9237 100644
  	// path completion. A pointer: it holds channels and a once, and the session
  	// value is copied when a tab moves between windows.
 diff --git a/internal/workbench/monitor.go b/internal/workbench/monitor.go
-index 69d4f82c..921e2c46 100644
+index 69d4f82c..7428e559 100644
 --- a/internal/workbench/monitor.go
 +++ b/internal/workbench/monitor.go
 @@ -20,6 +20,7 @@ var (
@@ -6185,6 +6522,15 @@ index 69d4f82c..921e2c46 100644
  	hitMonitorInterval      = tree.ID(monitorHits, "interval")
  	hitMonitorMenuDismiss   = tree.ID(monitorHits, "interval-dismiss")
  	hitMonitorEvery1        = tree.ID(monitorHits, "every-1")
+@@ -274,7 +275,7 @@ func (state *State) ensureMonitor(session *Session) {
+ 		v.state = remoteStatsCommandRefused
+ 		return
+ 	}
+-	if v.panel.paused {
++	if v.panel.paused || v.retryDue > 0 {
+ 		return
+ 	}
+ 	if v.panel.device {
 @@ -307,6 +308,9 @@ func (state *State) showMonitor() {
  	}
  	c, _ := state.deck.Context(id)
@@ -6205,7 +6551,7 @@ index 69d4f82c..921e2c46 100644
  	_ = state.deck.SetContext(id, c)
  	state.stopRemoteStats(state.contextSession())
  	state.monitorMenu = false
-@@ -352,6 +359,10 @@ func (state *State) clickMonitor(id gfx.ID) bool {
+@@ -352,7 +359,12 @@ func (state *State) clickMonitor(id gfx.ID) bool {
  	switch id {
  	case hitMonitorHostAddress:
  		state.copyMonitorHostAddress(s)
@@ -6214,8 +6560,121 @@ index 69d4f82c..921e2c46 100644
 +		state.closeMonitor()
 +		return true
  	case hitMonitorPause:
++		v.clearRetry()
  		v.panel.refreshReset = true
  		v.panel.paused = !v.panel.paused
+ 		if v.panel.paused {
+@@ -386,6 +398,7 @@ func (state *State) clickMonitor(id gfx.ID) bool {
+ 		if id == hitMonitorEvery10 {
+ 			n = 10
+ 		}
++		v.clearRetry()
+ 		v.panel.interval = n
+ 		v.panel.refreshReset = true
+ 		state.monitorMenu = false
+diff --git a/internal/workbench/monitor_dashboard.go b/internal/workbench/monitor_dashboard.go
+index 60f5da40..d1f52782 100644
+--- a/internal/workbench/monitor_dashboard.go
++++ b/internal/workbench/monitor_dashboard.go
+@@ -144,6 +144,24 @@ type dashboardSource struct {
+ 	retry                int
+ 	retryAt              time.Duration
+ 	timer                *time.Timer
++	collectStartedAt     time.Duration
++	collectRetry         int
++	collectRetryAt       time.Duration
++	collectRetryStop     func()
++	collectRetryTimer    *time.Timer
++}
++
++func (source *dashboardSource) clearCollectRetry() {
++	if source.collectRetryStop != nil {
++		source.collectRetryStop()
++		source.collectRetryStop = nil
++	}
++	if source.collectRetryTimer != nil {
++		source.collectRetryTimer.Stop()
++		source.collectRetryTimer = nil
++	}
++	source.collectRetryAt = 0
++	source.collectRetry = 0
+ }
+ 
+ func (d *dashboardState) panelDefinitions() []monitoring.Panel {
+@@ -229,6 +247,7 @@ func (s *State) connectDashboardSource(source *dashboardSource) {
+ 	}
+ 	source.collecting = 0
+ 	source.retryAt = 0
++	source.clearCollectRetry()
+ 	source.errors = nil
+ 	if source.session.conn != nil {
+ 		source.session.conn.Cancel()
+@@ -285,6 +304,7 @@ func (s *State) closeDashboardSource(source *dashboardSource) {
+ 	source.session.sudoCommands, source.session.sudoPassword = false, ""
+ 	s.dashboard.engine.BeginSource(source.session.host.CatalogID)
+ 	source.collecting = 0
++	source.clearCollectRetry()
+ 	source.errors = nil
+ 	if source.cancel != nil {
+ 		source.cancel()
+@@ -383,23 +403,52 @@ func (s *State) pumpDashboard() {
+ 		if source.errors != nil {
+ 			select {
+ 			case err := <-source.errors:
+-				source.blocked = true
+ 				if source.cancel != nil {
+ 					source.cancel()
+ 					source.cancel = nil
+ 				}
+ 				source.collecting = 0
+-				state := monitoring.Failed
+ 				gatewayRefused := source.session.unprobedGateway() &&
+ 					(errors.Is(err, remotestats.ErrMalformed) || errors.Is(err, remotestats.ErrStalled) || errors.Is(err, remotestats.ErrEnded))
+ 				if errors.Is(err, remotestats.ErrUnsupported) || errors.Is(err, sshconn.ErrCommandRefused) || gatewayRefused {
+-					state = monitoring.Unsupported
++					source.blocked = true
++					source.clearCollectRetry()
++					s.dashboard.engine.SetStatus(id, monitoring.Unsupported)
++				} else {
++					if source.collectStartedAt > 0 && s.now()-source.collectStartedAt >= 30*time.Second {
++						source.collectRetry = 0
++					}
++					source.collectRetry++
++					delay := remoteStatsRetryDelay(source.collectRetry)
++					source.collectRetryAt = s.now() + delay
++					if source.collectRetryStop != nil {
++						source.collectRetryStop()
++					}
++					source.collectRetryStop = s.scheduleWake(delay)
++					if source.collectRetryTimer != nil {
++						source.collectRetryTimer.Stop()
++					}
++					source.collectRetryTimer = time.AfterFunc(delay, func() {
++						if s.options.Invalidate != nil {
++							s.options.Invalidate()
++						}
++					})
++					s.dashboard.engine.SetStatus(id, monitoring.Connecting)
+ 				}
+-				s.dashboard.engine.SetStatus(id, state)
+ 			default:
+ 			}
+ 		}
+-		if v.phase == sshconn.PhaseConnected && !source.blocked && source.collecting == 0 {
++		if v.phase == sshconn.PhaseConnected && !source.blocked && source.collecting == 0 && (source.collectRetryAt == 0 || s.now() >= source.collectRetryAt) {
++			if source.collectRetryStop != nil {
++				source.collectRetryStop()
++				source.collectRetryStop = nil
++			}
++			if source.collectRetryTimer != nil {
++				source.collectRetryTimer.Stop()
++				source.collectRetryTimer = nil
++			}
++			source.collectRetryAt = 0
++			source.collectStartedAt = s.now()
+ 			s.startDashboardCollector(id, source)
+ 		}
+ 	}
 diff --git a/internal/workbench/monitor_paint.go b/internal/workbench/monitor_paint.go
 index cd3c1eee..f244e4b1 100644
 --- a/internal/workbench/monitor_paint.go
@@ -18772,7 +19231,7 @@ index 00000000..b3f0f34f
 +	return gfx.EventResult{Handled: true, Repaint: true}, true
 +}
 diff --git a/internal/workbench/persist.go b/internal/workbench/persist.go
-index 90c885ab..b9929c07 100644
+index 90c885ab..a210e63b 100644
 --- a/internal/workbench/persist.go
 +++ b/internal/workbench/persist.go
 @@ -43,6 +43,7 @@ type savedState struct {
@@ -18783,7 +19242,7 @@ index 90c885ab..b9929c07 100644
  	Language                   string                  `json:"language,omitempty"`
  	Theme                      string                  `json:"theme,omitempty"`
  	ApplicationTheme           *applicationTheme       `json:"application_theme,omitempty"`
-@@ -53,11 +54,21 @@ type savedState struct {
+@@ -53,11 +54,22 @@ type savedState struct {
  	D3D11LowMemoryUploads      bool                    `json:"d3d11_low_memory_uploads,omitempty"`
  	Corners                    string                  `json:"corners,omitempty"`
  	BackgroundOutputAlerts     bool                    `json:"background_output_alerts,omitempty"`
@@ -18802,10 +19261,11 @@ index 90c885ab..b9929c07 100644
 +	FirstHostPanelsDone        *bool                   `json:"first_host_panels_done,omitempty"`
 +	QuickQAMode                string                  `json:"terminal_quick_qa,omitempty"`
 +	QuickQASound               *bool                   `json:"terminal_quick_qa_sound,omitempty"`
++	TerminalOverscrollPercent  *int                    `json:"terminal_overscroll_percent,omitempty"`
  	TabNumbers                 bool                    `json:"tab_numbers,omitempty"`
  	NumberDuplicateTabs        bool                    `json:"number_duplicate_tabs,omitempty"`
  	HiddenNav                  []string                `json:"hidden_nav,omitempty"`
-@@ -101,7 +112,7 @@ type savedState struct {
+@@ -101,7 +113,7 @@ type savedState struct {
  	TerminalCursorProgram      bool                    `json:"terminal_cursor_program,omitempty"`
  	ConnectionTimeoutSeconds   int                     `json:"connection_timeout_seconds,omitempty"`
  	DefaultSSHPort             int                     `json:"default_ssh_port,omitempty"`
@@ -18814,7 +19274,7 @@ index 90c885ab..b9929c07 100644
  	ConnectionKeepAliveSeconds int                     `json:"connection_keepalive_seconds,omitempty"`
  	// ConnectionKeepAliveOff records the user's "off" choice. The interval
  	// above cannot: zero is dropped from the file, so it would be
-@@ -146,6 +157,7 @@ type savedState struct {
+@@ -146,6 +158,7 @@ type savedState struct {
  	TerminalBellOff           bool         `json:"terminal_bell_off,omitempty"`
  	TerminalLigaturesOff      bool         `json:"terminal_ligatures_off,omitempty"`
  	TerminalPasteConfirmOff   bool         `json:"terminal_paste_confirm_off,omitempty"`
@@ -18822,7 +19282,7 @@ index 90c885ab..b9929c07 100644
  	TerminalPasteLineDelayMS  int          `json:"terminal_paste_line_delay_ms,omitempty"`
  	TerminalInputClickOff     bool         `json:"terminal_input_click_off,omitempty"`
  	TerminalLinkPlainClick    bool         `json:"terminal_link_plain_click,omitempty"`
-@@ -190,6 +202,7 @@ type savedState struct {
+@@ -190,6 +203,7 @@ type savedState struct {
  	SFTPDownloadByHostDate    bool         `json:"sftp_download_by_host_date,omitempty"`
  	SFTPTransferAutoOpenOff   bool         `json:"sftp_transfer_auto_open_off,omitempty"`
  	SFTPDirectoryTree         bool         `json:"sftp_directory_tree,omitempty"`
@@ -18830,7 +19290,7 @@ index 90c885ab..b9929c07 100644
  	SFTPRenameOnClick         bool         `json:"sftp_rename_on_click,omitempty"`
  	SFTPHiddenOff             bool         `json:"sftp_hidden_off,omitempty"`
  	SFTPLocalShowHidden       bool         `json:"sftp_local_show_hidden,omitempty"`
-@@ -199,33 +212,47 @@ type savedState struct {
+@@ -199,33 +213,47 @@ type savedState struct {
  	// PanelDocks is the edge each side panel is docked to (ADR 0036). Its
  	// presence, even empty, marks a file written by a build whose panels have
  	// edges of their own; a file without it is migrated once (migratePanelDocks).
@@ -18905,7 +19365,7 @@ index 90c885ab..b9929c07 100644
  	// HighlightBuiltin is read from a file of before the presets were listed,
  	// whose "off" turned all of them off at once; it is no longer written.
  	HighlightBuiltin     string              `json:"highlight_builtin,omitempty"`
-@@ -660,6 +687,7 @@ func (state *State) snapshot() savedState {
+@@ -660,6 +688,7 @@ func (state *State) snapshot() savedState {
  		MonitorPanels:              state.dashboard.panelDefinitions(),
  		MonitorActive:              state.dashboard.active,
  		Version:                    stateFileVersion,
@@ -18913,7 +19373,7 @@ index 90c885ab..b9929c07 100644
  		Language:                   state.savedLanguage(),
  		Theme:                      state.appearanceMode.saved(),
  		ApplicationTheme:           state.applicationTheme.snapshot(),
-@@ -670,11 +698,19 @@ func (state *State) snapshot() savedState {
+@@ -670,11 +699,20 @@ func (state *State) snapshot() savedState {
  		TerminalBlur:               int(state.terminalBlur.Value),
  		D3D11LowMemoryUploads:      state.d3d11LowMemoryUploads,
  		BackgroundOutputAlerts:     state.backgroundOutputAlerts,
@@ -18930,10 +19390,11 @@ index 90c885ab..b9929c07 100644
 +		WindowBarDoubleClick:       state.windowBarDoubleClick.String(),
 +		QuickQAMode:                state.quickQAMode.String(),
 +		QuickQASound:               state.savedQuickQASound(),
++		TerminalOverscrollPercent:  state.savedTerminalOverscrollPercent(),
  		TabNumbers:                 state.tabNumbers,
  		NumberDuplicateTabs:        state.numberDuplicateTabs,
  		HiddenNav:                  state.hiddenNav.savedKeys(),
-@@ -721,7 +757,7 @@ func (state *State) snapshot() savedState {
+@@ -721,7 +759,7 @@ func (state *State) snapshot() savedState {
  		TerminalCursorProgram:      state.terminalCursorProgram,
  		ConnectionTimeoutSeconds:   int(state.connectionTimeout / time.Second),
  		DefaultSSHPort:             state.defaultSSHPort,
@@ -18942,7 +19403,7 @@ index 90c885ab..b9929c07 100644
  		ConnectionKeepAliveSeconds: int(state.connectionKeepAlive / time.Second),
  		ConnectionKeepAliveOff:     state.connectionKeepAlive == 0,
  		ConnectionReconnect:        state.connectionReconnect.String(),
-@@ -793,6 +829,7 @@ func (state *State) snapshot() savedState {
+@@ -793,6 +831,7 @@ func (state *State) snapshot() savedState {
  		SFTPClearCompleted:         state.sftpClearCompleted,
  		SFTPTransferAutoOpenOff:    state.sftpTransferAutoOpenOff,
  		SFTPDirectoryTree:          state.sftpDirectoryTree,
@@ -18950,7 +19411,7 @@ index 90c885ab..b9929c07 100644
  		SFTPRenameOnClick:          state.sftpRenameOnClick,
  		// Stored negated so a state written before the choice was remembered
  		// keeps the server pane's default of showing dotfiles.
-@@ -800,6 +837,13 @@ func (state *State) snapshot() savedState {
+@@ -800,6 +839,13 @@ func (state *State) snapshot() savedState {
  		SFTPLocalShowHidden:        state.sftpLocalShowHidden,
  		SFTPPanelWidth:             state.sftpPanelWidth,
  		SFTPDefaultSort:            state.sftpDefaultSort,
@@ -18964,7 +19425,7 @@ index 90c885ab..b9929c07 100644
  		SFTPWindowOrder:            state.sftpWindowOrder.String(),
  		SFTPOpenMode:               state.sftpOpenMode.String(),
  		FilePreviewMB:              state.filePreviewMB,
-@@ -808,7 +852,12 @@ func (state *State) snapshot() savedState {
+@@ -808,7 +854,12 @@ func (state *State) snapshot() savedState {
  		TerminalReceiveQuiet:       state.terminalReceiveQuiet && state.sftpDownloadDirectory != "",
  		SZOverwrite:                state.szOverwrite,
  		SFTPDownloadByHostDate:     state.sftpDownloadByHostDate,
@@ -18977,7 +19438,7 @@ index 90c885ab..b9929c07 100644
  		DefaultEditor:              string(state.defaultEditor),
  		CustomEditorPath:           state.customEditorPath,
  		Toolbars:                   state.toolbars.sharedSnapshot(state.terminalToolbarPosition, state.terminalToolbarSize),
-@@ -835,6 +884,18 @@ func (state *State) snapshot() savedState {
+@@ -835,6 +886,18 @@ func (state *State) snapshot() savedState {
  		Proxies:                    make([]savedProxy, 0, len(state.proxies)),
  		Sessions:                   make([]savedSession, 0, len(state.sessions)),
  	}
@@ -18996,7 +19457,7 @@ index 90c885ab..b9929c07 100644
  	if state.localProxyPortSet {
  		saved.LocalProxyPort = int(state.localProxyPort)
  	}
-@@ -917,10 +978,19 @@ func (state *State) snapshot() savedState {
+@@ -917,10 +980,19 @@ func (state *State) snapshot() savedState {
  			saved.AgentHosts = append(saved.AgentHosts, host.CatalogID)
  		}
  	}
@@ -19018,7 +19479,7 @@ index 90c885ab..b9929c07 100644
  	for _, group := range state.hostGroups {
  		saved.HostGroups = append(saved.HostGroups, savedHostGroup{Name: group.Name, Collapsed: !group.Expanded, Explicit: group.Explicit, Pinned: group.Pinned, Order: group.Order, HostGap: group.HostGap})
  	}
-@@ -1295,6 +1365,21 @@ func (state *State) restoreLocal(saved savedState) {
+@@ -1295,6 +1367,21 @@ func (state *State) restoreLocal(saved savedState) {
  	state.notes.folder = saved.NoteView.Folder
  	state.restoreDashboard(saved.MonitorPanels, saved.MonitorActive)
  	state.backgroundOutputAlerts = saved.BackgroundOutputAlerts
@@ -19040,7 +19501,7 @@ index 90c885ab..b9929c07 100644
  	state.setTabOrientation(tabOrientationFromString(saved.TabOrientation))
  	state.setHorizontalTabWidth(saved.HorizontalTabWidth)
  	state.setHorizontalTabWidthMode(horizontalTabWidthModeFromString(saved.HorizontalTabWidthMode))
-@@ -1303,6 +1388,14 @@ func (state *State) restoreLocal(saved savedState) {
+@@ -1303,6 +1390,21 @@ func (state *State) restoreLocal(saved savedState) {
  		state.tabHoverDelayMS = delay
  		state.tabHover = windowTabHover{}
  	}
@@ -19052,10 +19513,17 @@ index 90c885ab..b9929c07 100644
 +		state.quickQASound = *saved.QuickQASound
 +		state.quickQASoundSet = true
 +	}
++	state.terminalOverscroll.Value = 50
++	state.terminalOverscrollSet = false
++	if saved.TerminalOverscrollPercent != nil {
++		state.terminalOverscroll.Value = float32(min(max(*saved.TerminalOverscrollPercent, 0), 100))
++		state.terminalOverscrollSet = true
++	}
++	state.applyTerminalOverscroll()
  	state.setTabNumbers(saved.TabNumbers)
  	state.hiddenNav = hiddenNavPages(saved.HiddenNav)
  	state.setNavOrder(saved.NavOrder)
-@@ -1314,7 +1407,19 @@ func (state *State) restoreLocal(saved savedState) {
+@@ -1314,7 +1416,19 @@ func (state *State) restoreLocal(saved savedState) {
  	state.setVerticalTabsAutoHide(saved.VerticalTabsAutoHide)
  	state.setVerticalTabsGrouping(saved.VerticalTabsGrouping)
  	state.setVerticalTabsWidth(saved.VerticalTabsWidth)
@@ -19075,7 +19543,7 @@ index 90c885ab..b9929c07 100644
  	state.terminalFindPrefs = saved.TerminalFind.normalized()
  	state.terminalFindHistory = cleanFindHistory(saved.TerminalFindHistory)
  	state.localShell = saved.LocalShell
-@@ -1370,6 +1475,13 @@ func (state *State) restoreLocal(saved savedState) {
+@@ -1370,6 +1484,13 @@ func (state *State) restoreLocal(saved savedState) {
  	if saved.MonitorPanelWidth >= layoutcore.MinMonitorWidth && saved.MonitorPanelWidth <= layoutcore.MaxMonitorWidth {
  		state.monitorWidth = saved.MonitorPanelWidth
  	}
@@ -19089,7 +19557,7 @@ index 90c885ab..b9929c07 100644
  	if saved.SFTPPanelWidth >= layoutcore.MinContextWidth && saved.SFTPPanelWidth <= layoutcore.MaxContextWidth {
  		state.sftpPanelWidth = saved.SFTPPanelWidth
  	}
-@@ -1474,7 +1586,11 @@ func (state *State) restoreShared(saved savedState) {
+@@ -1474,7 +1595,11 @@ func (state *State) restoreShared(saved savedState) {
  	if !validSSHPort(state.defaultSSHPort) {
  		state.defaultSSHPort = defaultPort
  	}
@@ -19102,7 +19570,7 @@ index 90c885ab..b9929c07 100644
  		state.defaultSSHUsername = username
  		state.sshUsernameField.SetText(username)
  	}
-@@ -1497,9 +1613,9 @@ func (state *State) restoreShared(saved savedState) {
+@@ -1497,9 +1622,9 @@ func (state *State) restoreShared(saved savedState) {
  		state.tabTitleMode = tabTitleTerminal
  	}
  	switch state.tabTitleMode {
@@ -19114,7 +19582,7 @@ index 90c885ab..b9929c07 100644
  	}
  	state.terminalShowLatency = saved.TerminalShowLatency
  	state.desktopBar.autoHide = saved.FullscreenBarAutoHide
-@@ -1513,6 +1629,10 @@ func (state *State) restoreShared(saved savedState) {
+@@ -1513,6 +1638,10 @@ func (state *State) restoreShared(saved savedState) {
  	state.terminalBellOff = saved.TerminalBellOff
  	state.terminalLigaturesOff = saved.TerminalLigaturesOff
  	state.pasteConfirmOff = saved.TerminalPasteConfirmOff
@@ -19125,7 +19593,7 @@ index 90c885ab..b9929c07 100644
  	state.pasteLineDelayMS = saved.TerminalPasteLineDelayMS
  	if state.pasteLineDelayMS < 1 || state.pasteLineDelayMS > maxPasteLineDelayMS {
  		state.pasteLineDelayMS = defaultPasteLineDelayMS
-@@ -1973,3 +2093,11 @@ func (state *State) restoreWindowAppearance(saved savedState) {
+@@ -1973,3 +2102,19 @@ func (state *State) restoreWindowAppearance(saved savedState) {
  	state.uiFont.family = strings.TrimSpace(saved.InterfaceFont)
  	state.uiFont.main, state.uiFont.bold = saved.InterfaceFontMain, saved.InterfaceFontBold
  }
@@ -19136,6 +19604,14 @@ index 90c885ab..b9929c07 100644
 +	}
 +	value := username
 +	return &value
++}
++
++func (state *State) savedTerminalOverscrollPercent() *int {
++	v := state.terminalOverscrollPercent()
++	if !state.terminalOverscrollSet && v == 50 {
++		return nil
++	}
++	return &v
 +}
 diff --git a/internal/workbench/persist_records.go b/internal/workbench/persist_records.go
 index 3b9c2c68..fe3c6210 100644
@@ -19646,6 +20122,157 @@ index 00000000..afd901e5
 +func (state *State) applyTopTransferDefaultWidth(value float32) {
 +	state.topTransfer.defaultWidth = min(max(value, topTransferMinWidthPx), topTransferMaxWidthPx)
 +}
+diff --git a/internal/workbench/remote_stats.go b/internal/workbench/remote_stats.go
+index fff024e7..e9220d2a 100644
+--- a/internal/workbench/remote_stats.go
++++ b/internal/workbench/remote_stats.go
+@@ -4,6 +4,7 @@ import (
+ 	"errors"
+ 	"fmt"
+ 	"strconv"
++	"time"
+ 
+ 	"github.com/vivaui/viva/gfx"
+ 
+@@ -29,6 +30,52 @@ type remoteStatsView struct {
+ 	state  remoteStatsState
+ 	text   string   // the whole reading as one line, for accessibility and tests
+ 	parts  []string // the four metrics, then one piece per GPU when the server has any
++	retryCount int
++	retryDue   time.Duration
++	retryStop  func()
++}
++
++func (view *remoteStatsView) clearRetry() {
++	if view == nil {
++		return
++	}
++	if view.retryStop != nil {
++		view.retryStop()
++		view.retryStop = nil
++	}
++	view.retryDue = 0
++	view.retryCount = 0
++}
++
++func remoteStatsRetryDelay(attempt int) time.Duration {
++	switch {
++	case attempt <= 1:
++		return time.Second
++	case attempt == 2:
++		return 2 * time.Second
++	case attempt == 3:
++		return 3 * time.Second
++	case attempt == 4:
++		return 5 * time.Second
++	case attempt == 5:
++		return 8 * time.Second
++	default:
++		return 10 * time.Second
++	}
++}
++
++func (state *State) scheduleRemoteStatsRetry(session *Session, view *remoteStatsView) {
++	if view == nil || view.panel.paused || !state.monitorOffered(session) {
++		view.clearRetry()
++		return
++	}
++	view.retryCount++
++	delay := remoteStatsRetryDelay(view.retryCount)
++	view.retryDue = state.now() + delay
++	if view.retryStop != nil {
++		view.retryStop()
++	}
++	view.retryStop = state.scheduleWake(delay)
+ }
+ 
+ // remoteStatsMetric identifies one figure of the reading.
+@@ -67,6 +114,7 @@ func (state *State) stopRemoteStats(session *Session) {
+ 	if session == nil || session.stats == nil {
+ 		return
+ 	}
++	session.stats.clearRetry()
+ 	if session.stats.worker != nil {
+ 		session.stats.worker.Close()
+ 	}
+@@ -102,6 +150,18 @@ func (state *State) pumpRemoteStats(session *Session) {
+ 		}
+ 	}
+ 	if view.worker == nil {
++		if !view.panel.paused && view.state < remoteStatsUnsupported && view.retryDue > 0 && state.now() >= view.retryDue {
++			if view.retryStop != nil {
++				view.retryStop()
++				view.retryStop = nil
++			}
++			view.retryDue = 0
++			if state.monitorOffered(session) {
++				state.ensureMonitor(session)
++			} else {
++				view.clearRetry()
++			}
++		}
+ 		return
+ 	}
+ 	for {
+@@ -113,28 +173,40 @@ func (state *State) pumpRemoteStats(session *Session) {
+ 					view.panel.worker.Close()
+ 					view.panel.worker = nil
+ 				}
++				if !view.panel.paused && view.state < remoteStatsUnsupported && state.monitorOffered(session) {
++					view.state = remoteStatsMeasuring
++					state.scheduleRemoteStatsRetry(session, view)
++				}
+ 				return
+ 			}
+ 			if result.Err != nil {
+ 				gatewayRefused := session.unprobedGateway() && view.panel.count == 0 &&
+ 					(errors.Is(result.Err, remotestats.ErrMalformed) || errors.Is(result.Err, remotestats.ErrStalled) || errors.Is(result.Err, remotestats.ErrEnded))
++				view.worker.Close()
++				view.worker = nil
++				if view.panel.worker != nil {
++					view.panel.worker.Close()
++					view.panel.worker = nil
++				}
+ 				switch {
+ 				case errors.Is(result.Err, remotestats.ErrUnsupported):
++					view.clearRetry()
+ 					view.state = remoteStatsUnsupported
++					view.text = ""
+ 				case errors.Is(result.Err, sshconn.ErrCommandRefused), gatewayRefused:
++					view.clearRetry()
+ 					view.state = remoteStatsCommandRefused
++					view.text = ""
+ 				default:
+-					view.state = remoteStatsFailed
+-				}
+-				view.text = ""
+-				view.worker.Close()
+-				view.worker = nil
+-				if view.panel.worker != nil {
+-					view.panel.worker.Close()
+-					view.panel.worker = nil
++					view.state = remoteStatsMeasuring
++					if view.panel.count == 0 {
++						view.text = ""
++					}
++					state.scheduleRemoteStatsRetry(session, view)
+ 				}
+ 				return
+ 			}
++			view.clearRetry()
+ 			view.state = remoteStatsReady
+ 			if result.Details != nil {
+ 				view.panel.data = *result.Details
+@@ -163,6 +235,9 @@ func (state *State) remoteStatsText(view *remoteStatsView) string {
+ 	case remoteStatsFailed:
+ 		return state.messages.StatsUnavailable
+ 	default:
++		if view.retryCount > 0 {
++			return fmt.Sprintf("%s (#%d)", state.messages.StatsMeasuring, view.retryCount)
++		}
+ 		return state.messages.StatsMeasuring
+ 	}
+ }
 diff --git a/internal/workbench/settings.go b/internal/workbench/settings.go
 index e7aefa01..22f12730 100644
 --- a/internal/workbench/settings.go
@@ -19969,7 +20596,7 @@ index 02d28d8c..bd20a4f7 100644
 +	}
  }
 diff --git a/internal/workbench/settings_paint.go b/internal/workbench/settings_paint.go
-index c88678f0..2769025d 100644
+index c88678f0..e78063b9 100644
 --- a/internal/workbench/settings_paint.go
 +++ b/internal/workbench/settings_paint.go
 @@ -49,6 +49,8 @@ const (
@@ -20135,11 +20762,12 @@ index c88678f0..2769025d 100644
  			})
  		})
  		return
-@@ -547,6 +539,17 @@ func (state *State) paintTerminalBlurSetting(page *settingsPage) {
+@@ -547,6 +539,18 @@ func (state *State) paintTerminalBlurSetting(page *settingsPage) {
  func (state *State) paintTerminalSettings(page *settingsPage) {
  	messages := state.messages
  	page.groups(func() {
 +		page.group("", func() {
++			state.paintTerminalOverscrollSetting(page)
 +			qaKey := state.shortcuts.labels[shortcutCopyLastQA]
 +			if qaKey == "" || qaKey == "—" {
 +				qaKey = "未绑定"
@@ -20153,7 +20781,7 @@ index c88678f0..2769025d 100644
  		page.group(messages.Completion.Group, func() {
  			completion := state.completionMode()
  			settingsChoiceRow(page, messages.History.SuggestRow, messages.History.SuggestDescription, &completion, settingsCompletionChoices[:], state.settingsCompletionLabel,
-@@ -597,18 +600,12 @@ func (state *State) paintTerminalSettings(page *settingsPage) {
+@@ -597,18 +601,12 @@ func (state *State) paintTerminalSettings(page *settingsPage) {
  			page.toggleRow(state.messages.Tools.InputClickRow, state.messages.Tools.InputClickDescription, !state.terminalInputClickOff, hitSettingsInputClick)
  			page.toggleRow(state.messages.Tools.LinkPlainClickRow, state.messages.Tools.LinkPlainClickDescription, state.terminalLinkPlainClick, hitSettingsLinkPlainClick)
  			page.toggleRow(state.messages.Tools.BellRow, state.messages.Tools.BellDescription, !state.terminalBellOff, hitSettingsBellToggle)
@@ -20174,7 +20802,7 @@ index c88678f0..2769025d 100644
  			page.toggleRow(state.messages.Tools.CloseWindowConfirmRow, "", !state.closeWindowConfirmOff, hitSettingsCloseWindowConfirmToggle)
  			page.toggleRow(state.messages.Tools.PasswordHintRow, state.messages.Tools.PasswordHintDescription, !state.passwordHintOff, hitSettingsPasswordHintToggle)
  			page.toggleRow(state.messages.Tools.NotifyRow, state.messages.Tools.NotifyDescription, !state.notifyOff, hitSettingsNotifyToggle)
-@@ -675,8 +672,6 @@ func (state *State) paintConnectionSettings(page *settingsPage) {
+@@ -675,8 +673,6 @@ func (state *State) paintConnectionSettings(page *settingsPage) {
  			settingsChoiceRow(page, messages.SettingsConnectionReconnect, messages.SettingsConnectionReconnectDescription, &state.connectionReconnect, settingsReconnectChoices[:], state.settingsReconnectLabel,
  				func() { state.applyReconnectPolicy(); state.save() }, nil)
  			page.toggleRow(messages.SettingsSSHDebugLog, messages.SettingsSSHDebugLogDescription, state.sshDebugLogEnabled(), hitSettingsSSHDebugToggle)
@@ -20183,7 +20811,7 @@ index c88678f0..2769025d 100644
  			page.toggleRow(messages.SettingsShare, messages.SettingsShareDescription, state.shareConnections != shareConnectionsOff, hitSettingsShareToggle)
  			settingsChoiceRow(page, messages.SettingsRestore, messages.SettingsRestoreDescription, &state.restoreConnect, settingsRestoreChoices[:], state.settingsRestoreLabel,
  				func() { state.save() }, nil)
-@@ -686,6 +681,7 @@ func (state *State) paintConnectionSettings(page *settingsPage) {
+@@ -686,6 +682,7 @@ func (state *State) paintConnectionSettings(page *settingsPage) {
  				func() { state.save() }, nil)
  			state.paintOutboundProxyRow(page)
  			state.paintSSHBrowserSetting(page)
@@ -20191,7 +20819,7 @@ index c88678f0..2769025d 100644
  			page.lineFor(hitSettingsSSHDefaultUsername, messages.SettingsDefaultSSHUsername, messages.SettingsDefaultSSHUsernameDescription, 160, func() {
  				ui.TextField(&state.sshUsernameField, messages.SettingsDefaultSSHUsername, "", ui.WithID(hitSettingsSSHDefaultUsername)).
  					FillWidth().Height(32)
-@@ -830,8 +826,18 @@ func (page *settingsPage) lineSlot(labelFor gfx.ID, label, description string, c
+@@ -830,8 +827,18 @@ func (page *settingsPage) lineSlot(labelFor gfx.ID, label, description string, c
  	stacked := inner-gap-estimate < settingsWordsMin
  	var control ui.Box
  	var row ui.Box
@@ -20211,7 +20839,7 @@ index c88678f0..2769025d 100644
  		ui.Paragraph(description, descLines).FontSize(metrics.FontSizeS).Color(pal.muted).LineHeight(15).MarginSides(1, 0, 0, 0)
  	}
  	slot := func(limit float32) {
-@@ -853,7 +859,11 @@ func (page *settingsPage) lineSlot(labelFor gfx.ID, label, description string, c
+@@ -853,7 +860,11 @@ func (page *settingsPage) lineSlot(labelFor gfx.ID, label, description string, c
  		page.matchAnchor(label, row, 0)
  		row.Children(func() {
  			text := ui.Column().FillWidth().Children(words)
@@ -20224,7 +20852,7 @@ index c88678f0..2769025d 100644
  			slot(inner)
  			control.FillWidth()
  			if inside != nil {
-@@ -871,7 +881,11 @@ func (page *settingsPage) lineSlot(labelFor gfx.ID, label, description string, c
+@@ -871,7 +882,11 @@ func (page *settingsPage) lineSlot(labelFor gfx.ID, label, description string, c
  	page.matchAnchor(label, row, 0)
  	row.PadX(padX).Gap(gap).Children(func() {
  		text := ui.Column().Grow(1).Children(words)
@@ -20237,8 +20865,36 @@ index c88678f0..2769025d 100644
  		slot(page.width * 0.6)
  		if inside != nil {
  			control.Children(inside)
+@@ -1075,3 +1090,27 @@ func (page *settingsPage) button(id gfx.ID, label string, style aiButtonStyle, d
+ func (page *settingsPage) hitOn(box ui.Box, id gfx.ID, label string, options gfx.HitOptions) {
+ 	page.add(settingsControl{kind: controlHit, slot: box, id: id, label: label, hit: options})
+ }
++
++func (state *State) paintTerminalOverscrollSetting(page *settingsPage) {
++	label := "终端底部过度滚动"
++	desc := "允许终端内容继续向上滚动并在底部留白（0% = 不滚屏，最后一行始终贴底；默认 50%）"
++	page.nextTooltip = "[自定义补丁] 终端底部过度滚动（向上留白滚动）：\n• 允许将终端内容继续向上滚动，在底部留出空白区域，方便阅读屏幕底部输出\n• 默认 50%，可自由调节 0%–100%\n• 0% 表示关闭过度滚动，最后一行始终贴在屏幕底部"
++	page.lineFor(gfx.ID{}, label, desc, 226, func() {
++		ui.Row().Grow(1).Gap(6).Items(ui.Center).Children(func() {
++			state.paintSliderNumberControl(settingsSliderSpec{
++				Slider: &state.terminalOverscroll, HitID: hitTerminalOverscroll, Label: label, Unit: "%",
++				Default: 50, HasDefault: true,
++				Min: 0, Max: 100, Step: 1, Decimals: 0, BoxWidth: 54,
++				OnChange: func(float32) {
++					state.terminalOverscrollSet = true
++					state.applyTerminalOverscroll()
++				},
++				OnCommit: func(float32) {
++					state.terminalOverscrollSet = true
++					state.applyTerminalOverscroll()
++					state.save()
++				},
++			})
++		})
++	})
++}
 diff --git a/internal/workbench/settings_reset.go b/internal/workbench/settings_reset.go
-index 58d3ed70..64c17f4b 100644
+index 58d3ed70..6626ca05 100644
 --- a/internal/workbench/settings_reset.go
 +++ b/internal/workbench/settings_reset.go
 @@ -25,8 +25,8 @@ type settingsDefaults struct {
@@ -20276,7 +20932,7 @@ index 58d3ed70..64c17f4b 100644
 +	}}
  	terminalDefaults = settingsDefaults{fields: []string{
 -		"terminalOption", "terminal_font_size", "terminal_font_face", "terminal_font_family",
-+		"terminalOption", "terminal_quick_qa", "terminal_font_size", "terminal_font_face", "terminal_font_family",
++		"terminalOption", "terminal_overscroll_percent", "terminal_quick_qa", "terminal_font_size", "terminal_font_face", "terminal_font_family",
  		"terminal_font_main_weight", "terminal_font_bold_weight", "terminal_font_fallbacks", "terminal_ligatures_off",
  		"terminal_word_wrap_off",
  		"terminal_line_height", "terminal_line_height_percent", "terminal_padding", "terminal_gutter", "terminal_intense", "terminal_scrollback",
@@ -20308,7 +20964,7 @@ index 58d3ed70..64c17f4b 100644
  	case settingsTerminal:
  		return &terminalDefaults, true
  	case settingsConnection:
-@@ -178,6 +187,9 @@ func (state *State) restoreSettingsDefaults(category settingsCategory) {
+@@ -178,9 +187,13 @@ func (state *State) restoreSettingsDefaults(category settingsCategory) {
  		if state.options.SetTrayIcon != nil {
  			state.options.SetTrayIcon(!state.trayIconOff)
  		}
@@ -20318,8 +20974,12 @@ index 58d3ed70..64c17f4b 100644
  	case settingsTerminal:
  		state.applyTerminalPadding()
  		state.applyTerminalGutter()
++		state.applyTerminalOverscroll()
+ 	case settingsConnection:
+ 		state.applyReconnectPolicy()
+ 	case settingsFiles:
 diff --git a/internal/workbench/settings_search.go b/internal/workbench/settings_search.go
-index d738a2c7..0fa1560f 100644
+index d738a2c7..379d944f 100644
 --- a/internal/workbench/settings_search.go
 +++ b/internal/workbench/settings_search.go
 @@ -187,12 +187,13 @@ func (state *State) eachSettingsEntry(add func(settingsEntry)) {
@@ -20380,10 +21040,11 @@ index d738a2c7..0fa1560f 100644
  	}
  	row(settingsTerminal, m.SettingsTerminalOption, m.SettingsTerminalOptionDescription)
  	row(settingsTerminal, m.SettingsTerminalFontSize, "")
-@@ -271,12 +284,14 @@ func (state *State) eachSettingsEntry(add func(settingsEntry)) {
+@@ -271,12 +284,15 @@ func (state *State) eachSettingsEntry(add func(settingsEntry)) {
  	row(settingsTerminal, tools.RightClickPasteRow, tools.RightClickPasteDescription)
  	row(settingsTerminal, tools.InputClickRow, tools.InputClickDescription)
  	row(settingsTerminal, tools.LinkPlainClickRow, tools.LinkPlainClickDescription)
++	rowSearch(settingsTerminal, "终端底部过度滚动", "允许终端内容继续向上滚动并在底部留白（0% = 不滚屏，默认 50%）", "overscroll scroll bottom blank padding 滚动 滚屏 留白 底部 过度滚动")
 +	rowSearch(settingsTerminal, "一键光速QA 成功音效", "每次 QA 复制成功后播放一次提示音", "quick qa sound audio chime beep 音效 提示音 一键光速")
  	row(settingsTerminal, tools.BellRow, tools.BellDescription)
 -	row(settingsTerminal, tools.TabTitleRow, tools.TabTitleDescription)
@@ -20397,7 +21058,7 @@ index d738a2c7..0fa1560f 100644
  	row(settingsTerminal, tools.CloseWindowConfirmRow, "")
  	row(settingsTerminal, tools.PasswordHintRow, tools.PasswordHintDescription)
  	row(settingsTerminal, tools.NotifyRow, tools.NotifyDescription)
-@@ -331,7 +346,7 @@ func (state *State) eachSettingsEntry(add func(settingsEntry)) {
+@@ -331,7 +347,7 @@ func (state *State) eachSettingsEntry(add func(settingsEntry)) {
  	case i18n.TraditionalChinese:
  		closeOnEndAlias = "關閉分頁 自動關閉 結束"
  	}
@@ -20441,7 +21102,7 @@ index f62b5757..0f056de3 100644
  			ui.Slot().Size(20, 20)
  			return
 diff --git a/internal/workbench/sftp.go b/internal/workbench/sftp.go
-index 4e001b00..017c4ac5 100644
+index 4e001b00..75212c57 100644
 --- a/internal/workbench/sftp.go
 +++ b/internal/workbench/sftp.go
 @@ -128,14 +128,19 @@ type sftpFolder struct {
@@ -20501,7 +21162,7 @@ index 4e001b00..017c4ac5 100644
  
  	// revealed is what the latest reveal came to, until settleReveal reads it.
  	revealed sftpRevealed
-@@ -503,12 +517,17 @@ func (state *State) closeSFTP(session *Session) {
+@@ -503,12 +517,18 @@ func (state *State) closeSFTP(session *Session) {
  	if state.modal == modalFileProperties && session.ID == state.activeSessionID {
  		state.clickFileProperties(hitFilePropertiesClose)
  	}
@@ -20512,6 +21173,7 @@ index 4e001b00..017c4ac5 100644
  	session.files.localSeq++
  	session.files.remoteSeq++
  	session.files.navigation, session.files.lfolder.navigation = sftpNavigation{}, sftpNavigation{}
++	cleanupSFTPRecovery(session.files)
  	stopSFTPSearch(&session.files.sftpFolder)
  	stopSFTPSearch(&session.files.lfolder)
  	session.files.sftpFolder.stopSizeCalculation()
@@ -20519,7 +21181,7 @@ index 4e001b00..017c4ac5 100644
  	session.files.lfolder.stopSizeCalculation()
  	state.cancelRemoteCopiesFrom(session.files)
  	if session.files.cancelExtract != nil {
-@@ -533,6 +552,9 @@ func (state *State) closeSFTP(session *Session) {
+@@ -533,6 +553,9 @@ func (state *State) closeSFTP(session *Session) {
  	session.files.sudo = false
  	state.forgetTerminalUploads(session.files)
  	session.files = nil
@@ -20529,7 +21191,7 @@ index 4e001b00..017c4ac5 100644
  }
  
  // acquireFiles is the opener a document window's worker uses: a lease on the
-@@ -573,6 +595,9 @@ func (state *State) showFilesPanel(session *Session) {
+@@ -573,6 +596,9 @@ func (state *State) showFilesPanel(session *Session) {
  	context, _ := state.deck.Context(workspace)
  	context.Kind = layoutcore.ContextSFTP
  	context.Open = true
@@ -20539,7 +21201,7 @@ index 4e001b00..017c4ac5 100644
  	if state.sftpPanelWidth > 0 && (context.Width <= 0 || context.Width == layoutcore.DefaultContextWidth) {
  		context.Width = state.sftpPanelWidth
  	}
-@@ -588,6 +613,9 @@ func (state *State) hideFilesPanel(session *Session) {
+@@ -588,6 +614,9 @@ func (state *State) hideFilesPanel(session *Session) {
  	state.releaseIdleSFTP(session)
  	context, _ := state.deck.Context(workspace)
  	context.Open = false
@@ -20549,7 +21211,22 @@ index 4e001b00..017c4ac5 100644
  	_ = state.deck.SetContext(workspace, context)
  	state.fitWorkspaceTerminals(workspace)
  	state.save()
-@@ -665,6 +693,16 @@ func (state *State) clickSFTP(id gfx.ID) {
+@@ -599,6 +628,14 @@ func (state *State) cancelSFTPOperation(view *sftpView) {
+ 	if !view.busy {
+ 		// The panel itself is free; what is left to cancel is a remote
+ 		// deletion running beside it.
++		if hasSFTPListRetry(view) {
++			clearSFTPListRetry(view)
++			clearSFTPBusyWatch(view)
++			view.status = state.messages.SFTPCanceled
++			state.invalidateWindow()
++			view.invalidateDetached()
++			return
++		}
+ 		state.cancelSFTPDelete(view)
+ 		return
+ 	}
+@@ -665,6 +702,16 @@ func (state *State) clickSFTP(id gfx.ID) {
  		state.showFilesPanel(session)
  		return
  	}
@@ -20566,7 +21243,7 @@ index 4e001b00..017c4ac5 100644
  	// The rail and the panel's title row both open the manager; only the control
  	// they paint differs.
  	if id == hitSFTPDetach || id == hitSFTPDetachPanel {
-@@ -707,6 +745,42 @@ func (state *State) clickSFTP(id gfx.ID) {
+@@ -707,6 +754,42 @@ func (state *State) clickSFTP(id gfx.ID) {
  		state.copySFTPCurrentPath(view)
  		return
  	}
@@ -20609,7 +21286,7 @@ index 4e001b00..017c4ac5 100644
  	if id == hitSFTPCopyFiles {
  		if _, err := state.copySFTPSelection(view); err != nil {
  			state.showActionError(state.messages.SFTPWindow.Title, err.Error())
-@@ -728,7 +802,7 @@ func (state *State) clickSFTP(id gfx.ID) {
+@@ -728,7 +811,7 @@ func (state *State) clickSFTP(id gfx.ID) {
  		return
  	}
  	if id == hitSFTPCalculateDirectorySize {
@@ -20618,7 +21295,7 @@ index 4e001b00..017c4ac5 100644
  		state.calculateSFTPDirectorySize(view)
  		return
  	}
-@@ -738,14 +812,24 @@ func (state *State) clickSFTP(id gfx.ID) {
+@@ -738,14 +821,24 @@ func (state *State) clickSFTP(id gfx.ID) {
  		state.clickSFTPPanelHeaderAction(session, view, id)
  		return
  	}
@@ -20643,7 +21320,7 @@ index 4e001b00..017c4ac5 100644
  	if state.clickSFTPFilter(view, id) {
  		return
  	}
-@@ -760,8 +844,14 @@ func (state *State) clickSFTP(id gfx.ID) {
+@@ -760,8 +853,14 @@ func (state *State) clickSFTP(id gfx.ID) {
  		view.forgetListings() // refresh means: trust nothing remembered
  		stopSFTPSearch(&view.sftpFolder)
  		state.listSFTP(view, view.path)
@@ -20658,7 +21335,7 @@ index 4e001b00..017c4ac5 100644
  	case id == hitSFTPDownload && !view.busy:
  		state.downloadSFTP(view)
  	case id == hitSFTPUpload && !view.busy:
-@@ -884,9 +974,16 @@ func (view *sftpView) startListingStatus(message string) {
+@@ -884,9 +983,16 @@ func (view *sftpView) startListingStatus(message string) {
  // line. A detached window shows counts beneath each pane instead, so its shared
  // line carries operation feedback and, when idle, the drag hint: a listing only
  // retires the message it started with.
@@ -20676,7 +21353,7 @@ index 4e001b00..017c4ac5 100644
  		return
  	}
  	if view.listingStatus != "" && view.status == view.listingStatus {
-@@ -1253,6 +1350,8 @@ func (view *sftpView) forgetListings() {
+@@ -1253,6 +1359,8 @@ func (view *sftpView) forgetListings() {
  	clear(view.prefetching)
  	if view.detached != nil {
  		view.detached.invalidateDirectoryTree(false)
@@ -20685,7 +21362,7 @@ index 4e001b00..017c4ac5 100644
  	}
  }
  
-@@ -1272,7 +1371,7 @@ func (state *State) openSFTPDirectoryNavigation(view *sftpView, remotePath strin
+@@ -1272,9 +1380,10 @@ func (state *State) openSFTPDirectoryNavigation(view *sftpView, remotePath strin
  		state.prefetchSFTPRefresh(view, key)
  		return
  	}
@@ -20693,8 +21370,11 @@ index 4e001b00..017c4ac5 100644
 +	if id, inFlight := view.prefetching[key]; inFlight && view.worker != nil && !sftpPrefetchStale(view, key) {
  		view.busy, view.operation, view.waiting = true, sftpclient.OperationList, key
  		view.waitingID, view.waitingNavigation = id, nav
++		noteSFTPListTarget(view, key, nav, false, "")
  		view.startListingStatus(state.messages.SFTPLoading)
-@@ -1287,6 +1386,7 @@ func (view *sftpView) markPrefetching(key string, id uint64) {
+ 		view.errorText = ""
+ 		return
+@@ -1287,6 +1396,7 @@ func (view *sftpView) markPrefetching(key string, id uint64) {
  		view.prefetching = make(map[string]uint64, 4)
  	}
  	view.prefetching[key] = id
@@ -20702,7 +21382,7 @@ index 4e001b00..017c4ac5 100644
  }
  
  // prefetchSFTP reads a folder before it is opened, so that the click that opens
-@@ -1387,6 +1487,9 @@ func (state *State) applySFTPListingNavigation(view *sftpView, remotePath string
+@@ -1387,6 +1497,9 @@ func (state *State) applySFTPListingNavigation(view *sftpView, remotePath string
  		return
  	}
  	if nav.id != 0 && nav.id != view.navigation.id {
@@ -20712,7 +21392,7 @@ index 4e001b00..017c4ac5 100644
  		return
  	}
  	changed := !sameDirectoryTreePath(false, view.path, remotePath)
-@@ -1400,6 +1503,9 @@ func (state *State) applySFTPListingNavigation(view *sftpView, remotePath string
+@@ -1400,6 +1513,9 @@ func (state *State) applySFTPListingNavigation(view *sftpView, remotePath string
  	view.remoteSeq++ // a shown listing invalidates an older one still being prepared
  	view.busy = false
  	view.path = remotePath
@@ -20722,7 +21402,7 @@ index 4e001b00..017c4ac5 100644
  	if view.refreshAfterListing == remotePath {
  		// A save landed while this listing was in flight; read the folder again
  		// so the older metadata it brought back is not the last word.
-@@ -1421,6 +1527,15 @@ func (state *State) applySFTPListingNavigation(view *sftpView, remotePath string
+@@ -1421,6 +1537,15 @@ func (state *State) applySFTPListingNavigation(view *sftpView, remotePath string
  		if changed {
  			view.detached.syncDirectoryTreeToPath(false, remotePath)
  		}
@@ -20738,7 +21418,7 @@ index 4e001b00..017c4ac5 100644
  	}
  	state.applySFTPFilter(view, &view.sftpFolder, true)
  	state.finishSFTPNavigation(view, false, place, restore, nav)
-@@ -1447,10 +1562,10 @@ func (state *State) applySFTPListingNavigation(view *sftpView, remotePath string
+@@ -1447,10 +1572,10 @@ func (state *State) applySFTPListingNavigation(view *sftpView, remotePath string
  // if the user has meanwhile asked for it, and, if it is the folder on screen,
  // used to correct what the screen shows from an earlier reading.
  func (state *State) finishSFTPPrefetch(view *sftpView, result sftpclient.Result) {
@@ -20751,7 +21431,29 @@ index 4e001b00..017c4ac5 100644
  	if result.Err == nil && result.LinksPending && !result.FollowUp && !waited {
  		// Wait for the resolved follow-up before touching the cache, file list,
  		// or directory tree. Applying an unresolved background listing drops
-@@ -1509,10 +1624,14 @@ func (state *State) finishSFTPPrefetch(view *sftpView, result sftpclient.Result)
+@@ -1471,15 +1596,20 @@ func (state *State) finishSFTPPrefetch(view *sftpView, result sftpclient.Result)
+ 		view.busy = false
+ 	}
+ 	if result.Err != nil {
++		retryable := isRetryableSFTPListError(result.Err)
+ 		if !errors.Is(result.Err, sftpclient.ErrCanceled) {
+ 			view.forgetListing(result.Path)
+-			if !waited && view.path == result.Path && !view.busy {
++			if !waited && view.path == result.Path && !view.busy && !retryable {
+ 				state.updateSFTPRows(view, nil)
+ 				view.errorText = state.formatSFTPError(result.Err)
+ 			}
+ 		}
+ 		if waited {
+ 			view.navigation = sftpNavigation{}
++			if retryable {
++				state.scheduleSFTPListRetry(view, sftpListTarget{path: result.Path, nav: nav}, result.Err)
++				return
++			}
+ 			view.terminalPath, view.terminalLocate = "", false
+ 			if errors.Is(result.Err, sftpclient.ErrCanceled) {
+ 				view.status = state.messages.SFTPCanceled
+@@ -1509,10 +1639,14 @@ func (state *State) finishSFTPPrefetch(view *sftpView, result sftpclient.Result)
  			}
  		} else if view.detached != nil {
  			view.detached.observeDirectoryTreeListing(false, result.Path, entries)
@@ -20766,7 +21468,7 @@ index 4e001b00..017c4ac5 100644
  		}
  	}
  }
-@@ -1538,6 +1657,8 @@ func (state *State) updateSFTPRows(view *sftpView, entries []sftpclient.Entry) {
+@@ -1538,6 +1672,8 @@ func (state *State) updateSFTPRows(view *sftpView, entries []sftpclient.Entry) {
  	state.loadTypeIcons(view, view.allRows)
  	if view.detached != nil {
  		view.detached.observeDirectoryTreeListing(false, view.path, entries)
@@ -20775,7 +21477,20 @@ index 4e001b00..017c4ac5 100644
  	}
  	for index := range view.allRows {
  		if _, ok := selected[view.allRows[index].entry.Name]; ok {
-@@ -1715,6 +1836,10 @@ func (state *State) sftpListingQueued(view *sftpView, queued bool) {
+@@ -1695,10 +1831,12 @@ func (state *State) listSFTP(view *sftpView, remotePath string) {
+ // fallback when that folder cannot be read.
+ func (state *State) listSFTPStartup(view *sftpView, directory, fallback string) {
+ 	nav := state.beginSFTPNavigation(view, false, directory, sftpNavigationPassive, 0)
++	noteSFTPListTarget(view, directory, nav, true, fallback)
+ 	state.sftpListingQueued(view, view.worker.ListStartupFolder(directory, fallback, nav.id))
+ }
+ 
+ func (state *State) queueSFTPListing(view *sftpView, remotePath string, nav sftpNavigation) {
++	noteSFTPListTarget(view, remotePath, nav, false, "")
+ 	state.sftpListingQueued(view, view.worker != nil && view.worker.ListWithID(remotePath, nav.id))
+ }
+ 
+@@ -1715,6 +1853,10 @@ func (state *State) sftpListingQueued(view *sftpView, queued bool) {
  }
  
  func (state *State) downloadSFTP(view *sftpView) {
@@ -20786,7 +21501,7 @@ index 4e001b00..017c4ac5 100644
  	selected := selectedSFTPRows(view)
  	if len(selected) == 0 {
  		return
-@@ -1734,7 +1859,7 @@ func (state *State) downloadSFTP(view *sftpView) {
+@@ -1734,7 +1876,7 @@ func (state *State) downloadSFTP(view *sftpView) {
  		if configuredDirectory != "" {
  			state.rememberSFTPDownloadDirectory(filepath.Dir(localPath))
  		}
@@ -20795,7 +21510,7 @@ index 4e001b00..017c4ac5 100644
  		return
  	}
  	if !configured {
-@@ -1759,7 +1884,8 @@ func (state *State) downloadSFTP(view *sftpView) {
+@@ -1759,7 +1901,8 @@ func (state *State) downloadSFTP(view *sftpView) {
  	for index := range selected {
  		requests = append(requests, sftpDownloadRequest{
  			view: view, remoteDir: view.path, entry: selected[index].entry,
@@ -20805,7 +21520,7 @@ index 4e001b00..017c4ac5 100644
  		})
  	}
  	state.queueSFTPDownloads(view, requests)
-@@ -1824,17 +1950,22 @@ func (state *State) handleSFTPPickerError(view *sftpView, err error, canceled st
+@@ -1824,17 +1967,22 @@ func (state *State) handleSFTPPickerError(view *sftpView, err error, canceled st
  }
  
  func (state *State) queueSFTPDownload(view *sftpView, entry sftpclient.Entry, localPath string) {
@@ -20834,7 +21549,7 @@ index 4e001b00..017c4ac5 100644
  }
  
  // queueSFTPDownloads asks about every destination already on disk before it
-@@ -1882,9 +2013,13 @@ func (state *State) startSFTPDownloads(view *sftpView, requests []sftpDownloadRe
+@@ -1882,9 +2030,13 @@ func (state *State) startSFTPDownloads(view *sftpView, requests []sftpDownloadRe
  		if request.view == nil || request.view.worker == nil {
  			continue
  		}
@@ -20849,7 +21564,7 @@ index 4e001b00..017c4ac5 100644
  		queued++
  		refresh[request.view] = true
  	}
-@@ -2025,6 +2160,7 @@ func (state *State) queueSFTPUploadTo(view *sftpView, localPath string, recursiv
+@@ -2025,6 +2177,7 @@ func (state *State) queueSFTPUploadTo(view *sftpView, localPath string, recursiv
  func (state *State) refreshSFTPTransfers(view *sftpView) {
  	view.transfers = view.worker.Transfers(view.transfers)
  	state.syncTransfers(view)
@@ -20857,7 +21572,7 @@ index 4e001b00..017c4ac5 100644
  }
  
  func (view *sftpView) recordTransferTargetDir(dir string) {
-@@ -2113,6 +2249,9 @@ func (state *State) refreshSFTPViewsAfterTransfers(view *sftpView) {
+@@ -2113,6 +2266,9 @@ func (state *State) refreshSFTPViewsAfterTransfers(view *sftpView) {
  			v.detached.invalidateDirectoryTree(false)
  			v.detached.loadExpandedDirectoryTree(false)
  			v.detached.invalidate()
@@ -20867,7 +21582,7 @@ index 4e001b00..017c4ac5 100644
  		}
  	}
  }
-@@ -2262,6 +2401,7 @@ func (state *State) openSFTPDialog(view *sftpView, dialog sftpDialogKind) {
+@@ -2262,6 +2418,7 @@ func (state *State) openSFTPDialog(view *sftpView, dialog sftpDialogKind) {
  	view.dialogEntries = nil
  	view.chmodRecursive = false
  	view.extractIntoCurrent = false
@@ -20875,7 +21590,7 @@ index 4e001b00..017c4ac5 100644
  	view.dialogError = ""
  	view.deleteMethod = sftpDeleteNormal
  	if dialog != sftpDialogCreateDirectory && dialog != sftpDialogCreateFile {
-@@ -2329,11 +2469,14 @@ func (state *State) closeSFTPDialog(view *sftpView) {
+@@ -2329,11 +2486,14 @@ func (state *State) closeSFTPDialog(view *sftpView) {
  	view.ownership.reset()
  	view.dialog = sftpDialogNone
  	view.linkSourcePath = ""
@@ -20890,7 +21605,7 @@ index 4e001b00..017c4ac5 100644
  	view.deleteMethod = sftpDeleteNormal
  	view.downloadPending = nil
  	view.downloadConflictName = ""
-@@ -2755,6 +2898,12 @@ func (state *State) dropSFTPDeletedRows(view *sftpView, folder *sftpFolder, name
+@@ -2755,6 +2915,12 @@ func (state *State) dropSFTPDeletedRows(view *sftpView, folder *sftpFolder, name
  			entries[index] = folder.allRows[index].entry
  		}
  		view.detached.observeDirectoryTreeListing(folder == &view.lfolder, folder.path, entries)
@@ -20903,7 +21618,7 @@ index 4e001b00..017c4ac5 100644
  	}
  	view.invalidateDetached()
  }
-@@ -2784,6 +2933,11 @@ func (state *State) clickSFTPDialog(view *sftpView, id gfx.ID) {
+@@ -2784,6 +2950,11 @@ func (state *State) clickSFTPDialog(view *sftpView, id gfx.ID) {
  		view.dialogError = ""
  		return
  	}
@@ -20915,7 +21630,7 @@ index 4e001b00..017c4ac5 100644
  	if view.dialog == sftpDialogChown {
  		if state.clickSFTPOwnership(view, id) {
  			return
-@@ -3342,6 +3496,7 @@ func (state *State) pumpSFTP(session *Session) {
+@@ -3342,6 +3513,7 @@ func (state *State) pumpSFTP(session *Session) {
  	view := session.files
  	state.pumpFileConnection(session, view)
  	state.pumpSFTPArchive(session, view)
@@ -20923,7 +21638,7 @@ index 4e001b00..017c4ac5 100644
  	state.pumpSFTPEditor(session, view)
  	defer func() {
  		// Extraction still owns the panel. Compression runs beside navigation.
-@@ -3356,6 +3511,7 @@ func (state *State) pumpSFTP(session *Session) {
+@@ -3356,6 +3528,7 @@ func (state *State) pumpSFTP(session *Session) {
  		}
  		return
  	}
@@ -20931,7 +21646,7 @@ index 4e001b00..017c4ac5 100644
  	if !view.busy {
  		// A view that is ready again is what an interrupted upload or download
  		// was waiting for; its partial file is verified before it continues.
-@@ -3394,11 +3550,13 @@ func (state *State) pumpSFTP(session *Session) {
+@@ -3394,11 +3567,13 @@ func (state *State) pumpSFTP(session *Session) {
  				view.approximate = result.Approximate
  				view.adoptSFTPFilenameEncoding(session.host.Encoding)
  			}
@@ -20947,7 +21662,7 @@ index 4e001b00..017c4ac5 100644
  					state.finishSFTPPrefetch(view, result)
  					continue
  				}
-@@ -3507,6 +3665,11 @@ func (state *State) pumpSFTP(session *Session) {
+@@ -3507,6 +3682,11 @@ func (state *State) pumpSFTP(session *Session) {
  				continue
  			}
  			if result.Operation == sftpclient.OperationMoveSelection {
@@ -20959,7 +21674,7 @@ index 4e001b00..017c4ac5 100644
  				if result.Err != nil {
  					detail := fmt.Sprintf(state.messages.SFTPErrorFmt, result.Err)
  					if errors.Is(result.Err, sftpclient.ErrCanceled) {
-@@ -3522,10 +3685,14 @@ func (state *State) pumpSFTP(session *Session) {
+@@ -3522,10 +3702,14 @@ func (state *State) pumpSFTP(session *Session) {
  				if view.detached != nil {
  					view.detached.refreshDirectoryTreeNode(false, view.path)
  					view.detached.refreshDirectoryTreeNode(false, targetDir)
@@ -20974,7 +21689,18 @@ index 4e001b00..017c4ac5 100644
  				if !view.moveAfterRename && !errors.Is(result.Err, sftpclient.ErrCanceled) {
  					state.fileOpenNotice(view.detached, state.messages.SFTPRename, state.formatSFTPError(result.Err), components.ToastError)
  				}
-@@ -3616,6 +3783,9 @@ func (state *State) pumpSFTP(session *Session) {
+@@ -3548,6 +3732,10 @@ func (state *State) pumpSFTP(session *Session) {
+ 				state.listSFTP(view, view.navigation.deleteFallback)
+ 				continue
+ 			}
++			if result.Operation == sftpclient.OperationList && result.Err != nil && !locateMissing &&
++				state.scheduleSFTPListRetryOnError(session, view, result) {
++				continue
++			}
+ 			if result.Operation == sftpclient.OperationList && result.Err != nil && view.detached != nil && view.detached.browseListingFailed(false, result.Path, result.Err) {
+ 				continue
+ 			}
+@@ -3616,6 +3804,9 @@ func (state *State) pumpSFTP(session *Session) {
  						rows := prepareRemoteSFTPRows(nil, entries, encoding)
  						state.aiPost(func(*State) {
  							if seq != view.remoteSeq {
@@ -20984,7 +21710,7 @@ index 4e001b00..017c4ac5 100644
  								return
  							}
  							if view.followUpPath == result.Path && view.followUpEntries != nil {
-@@ -3645,6 +3815,7 @@ func (state *State) pumpSFTP(session *Session) {
+@@ -3645,6 +3836,7 @@ func (state *State) pumpSFTP(session *Session) {
  				view.refreshStatus = fmt.Sprintf(state.messages.SFTPDirectoryCreatedFmt, result.Path)
  				state.listSFTP(view, view.path)
  			case sftpclient.OperationRename:
@@ -20992,7 +21718,7 @@ index 4e001b00..017c4ac5 100644
  				view.forgetListings()
  				wasMove := view.moveAfterRename
  				targetDir := view.moveTargetDir
-@@ -3669,6 +3840,9 @@ func (state *State) pumpSFTP(session *Session) {
+@@ -3669,6 +3861,9 @@ func (state *State) pumpSFTP(session *Session) {
  				if wasMove && view.detached != nil {
  					view.detached.refreshDirectoryTreeNode(false, view.path)
  					view.detached.refreshDirectoryTreeNode(false, targetDir)
@@ -21002,7 +21728,7 @@ index 4e001b00..017c4ac5 100644
  				}
  			case sftpclient.OperationReadLink:
  				state.showSFTPSaveLinkAs(view, result)
-@@ -3738,7 +3912,7 @@ func sftpTransfersActive(transfers []sftpclient.TransferSnapshot) bool {
+@@ -3738,7 +3933,7 @@ func sftpTransfersActive(transfers []sftpclient.TransferSnapshot) bool {
  // sftpModifiedLayout is the modification time both file lists show. The
  // columns measure this same layout, so a wider interface font or text size
  // cannot cut the time off.
@@ -21011,7 +21737,7 @@ index 4e001b00..017c4ac5 100644
  
  func prepareSFTPRows(rows []sftpRow, entries []sftpclient.Entry) []sftpRow {
  	if cap(rows) < len(entries) {
-@@ -3749,7 +3923,7 @@ func prepareSFTPRows(rows []sftpRow, entries []sftpclient.Entry) []sftpRow {
+@@ -3749,7 +3944,7 @@ func prepareSFTPRows(rows []sftpRow, entries []sftpclient.Entry) []sftpRow {
  	for index, entry := range entries {
  		size := formatBytes(entry.Size)
  		if entry.IsDir() {
@@ -21020,7 +21746,7 @@ index 4e001b00..017c4ac5 100644
  		}
  		icon, mono := sftpFileIcon(entry)
  		rows[index] = sftpRow{
-@@ -3838,7 +4012,13 @@ func (state *State) scrollSFTP(view *sftpView, event gfx.ScrollEvent) gfx.EventR
+@@ -3838,7 +4033,13 @@ func (state *State) scrollSFTP(view *sftpView, event gfx.ScrollEvent) gfx.EventR
  		view.editLayout.ScrollBy(step)
  		return gfx.EventResult{Handled: true, Repaint: true}
  	}
@@ -21034,7 +21760,7 @@ index 4e001b00..017c4ac5 100644
  	// The List owns the offset and is part of the workbench page: WindowConfig's
  	// wheel routing finds it under the pointer with the event's own coordinates.
  	// One over the panel's other chrome still scrolls the List, as it did before
-@@ -3955,6 +4135,9 @@ func (state *State) sftpKey(event gfx.KeyEvent) (gfx.EventResult, bool) {
+@@ -3955,6 +4156,9 @@ func (state *State) sftpKey(event gfx.KeyEvent) (gfx.EventResult, bool) {
  	if result, handled := state.sftpHistoryKey(event); handled {
  		return result, true
  	}
@@ -21044,7 +21770,7 @@ index 4e001b00..017c4ac5 100644
  	if result, handled := state.sftpPathKey(event); handled {
  		return result, true
  	}
-@@ -3985,7 +4168,7 @@ func (state *State) sftpKey(event gfx.KeyEvent) (gfx.EventResult, bool) {
+@@ -3985,7 +4189,7 @@ func (state *State) sftpKey(event gfx.KeyEvent) (gfx.EventResult, bool) {
  			state.closeSFTPDialog(view)
  			return gfx.EventResult{Handled: true, Repaint: true}, true
  		case gfx.KeyEnter:
@@ -21053,7 +21779,7 @@ index 4e001b00..017c4ac5 100644
  				if view.dialog == sftpDialogCompress || view.dialog == sftpDialogExtract {
  					if editor := state.sftpEditor(event.Target); editor != nil {
  						if _, composing := editor.Composition(); composing {
-@@ -4128,6 +4311,13 @@ func (state *State) sftpRowPointer(event gfx.PointerEvent) (gfx.EventResult, boo
+@@ -4128,6 +4332,13 @@ func (state *State) sftpRowPointer(event gfx.PointerEvent) (gfx.EventResult, boo
  	if view.dialog != sftpDialogNone || index >= len(folder.shownRows()) || view.busy && !view.local {
  		return gfx.EventResult{Handled: true}, true
  	}
@@ -21067,7 +21793,7 @@ index 4e001b00..017c4ac5 100644
  	var preSelect []int
  	if event.Button == gfx.PointerButtonPrimary && !event.DoubleClick() && !folder.searching() &&
  		folder.rows[index].selected && event.Modifiers == 0 && selectedSFTPCount(view) > 1 {
-@@ -4181,12 +4371,20 @@ func (state *State) sftpRowPointer(event gfx.PointerEvent) (gfx.EventResult, boo
+@@ -4181,12 +4392,20 @@ func (state *State) sftpRowPointer(event gfx.PointerEvent) (gfx.EventResult, boo
  	}
  	view.cancelPanelDrag()
  	folder.selectRow(index, 0)
@@ -21089,7 +21815,7 @@ index 4e001b00..017c4ac5 100644
  	}
  	return gfx.EventResult{Handled: true, Repaint: true}, true
  }
-@@ -4207,6 +4405,9 @@ func (state *State) clickSFTPPanelHeaderAction(session *Session, view *sftpView,
+@@ -4207,6 +4426,9 @@ func (state *State) clickSFTPPanelHeaderAction(session *Session, view *sftpView,
  	case hitSFTPCalculateDirectorySize:
  		state.calculateSFTPDirectorySize(view)
  	default:
@@ -24234,7 +24960,7 @@ index 83ae977c..e0549018 100644
  		// act on something the list does not show; a row still in the list
  		// keeps its checkmark.
 diff --git a/internal/workbench/sftp_history.go b/internal/workbench/sftp_history.go
-index c4940c3f..ab92ca7a 100644
+index c4940c3f..87b51415 100644
 --- a/internal/workbench/sftp_history.go
 +++ b/internal/workbench/sftp_history.go
 @@ -11,7 +11,11 @@ import (
@@ -24250,7 +24976,7 @@ index c4940c3f..ab92ca7a 100644
  
  var (
  	hitSFTPHistoryBack       = tree.ID(sftpHits, "history-back")
-@@ -125,11 +129,19 @@ func (state *State) beginSFTPNavigation(view *sftpView, local bool, directory st
+@@ -125,11 +129,21 @@ func (state *State) beginSFTPNavigation(view *sftpView, local bool, directory st
  		}
  	}
  	folder.navigation = nav
@@ -24267,10 +24993,12 @@ index c4940c3f..ab92ca7a 100644
  		view.preparingID = 0
  		view.preparingPath, view.followUpPath, view.followUpEntries = "", "", nil
 +		view.waiting, view.waitingID, view.waitingNavigation = "", 0, sftpNavigation{}
++		clearSFTPListRetry(view)
++		clearSFTPBusyWatch(view)
  	}
  	return nav
  }
-@@ -163,6 +175,19 @@ func (history *sftpHistory) touch(directory string) {
+@@ -163,6 +177,19 @@ func (history *sftpHistory) touch(directory string) {
  	}
  }
  
@@ -24290,7 +25018,7 @@ index c4940c3f..ab92ca7a 100644
  // Called only after acceptance guards, before replacing the outgoing rows.
  func (folder *sftpFolder) acceptNavigation(directory string, nav sftpNavigation) (sftpPlace, bool) {
  	folder.stopSizeCalculation()
-@@ -227,6 +252,15 @@ func (state *State) finishSFTPNavigation(view *sftpView, local bool, place sftpP
+@@ -227,6 +254,15 @@ func (state *State) finishSFTPNavigation(view *sftpView, local bool, place sftpP
  	if local {
  		folder = &view.lfolder
  	}
@@ -24306,7 +25034,7 @@ index c4940c3f..ab92ca7a 100644
  	if restore {
  		folder.restorePlace(place)
  	}
-@@ -258,6 +292,73 @@ func (folder *sftpFolder) historyTarget(delta int) (int, bool) {
+@@ -258,6 +294,73 @@ func (folder *sftpFolder) historyTarget(delta int) (int, bool) {
  	return index, index >= 0 && index < len(h.entries)
  }
  
@@ -24380,6 +25108,15 @@ index c4940c3f..ab92ca7a 100644
  func (state *State) sftpNavigationReady(view *sftpView, local bool) bool {
  	if view == nil || view.dialog != sftpDialogNone || view.editPath != "" {
  		return false
+@@ -327,6 +430,8 @@ func (state *State) navigateLocalDirectory(view *sftpView, directory string) err
+ }
+ 
+ func (state *State) cancelSFTPNavigation(view *sftpView) {
++	clearSFTPListRetry(view)
++	clearSFTPBusyWatch(view)
+ 	if view.detached != nil {
+ 		view.detached.cancelBrowseNavigation(false, view.navigation.path)
+ 	}
 diff --git a/internal/workbench/sftp_hover_refresh.go b/internal/workbench/sftp_hover_refresh.go
 new file mode 100644
 index 00000000..3fd8acfe
@@ -30225,13 +30962,19 @@ index df6c191b..a1c92557 100644
  	hitSFTPCalculateDirectorySize = tree.ID(sftpHits, "calculate-directory-size")
 diff --git a/internal/workbench/sftp_recovery.go b/internal/workbench/sftp_recovery.go
 new file mode 100644
-index 00000000..d578e06c
+index 00000000..94191c45
 --- /dev/null
 +++ b/internal/workbench/sftp_recovery.go
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,444 @@
 +package workbench
 +
 +import (
++	"context"
++	"errors"
++	"fmt"
++	"net"
++	"os"
++	"strings"
 +	"sync"
 +	"time"
 +
@@ -30239,8 +30982,10 @@ index 00000000..d578e06c
 +)
 +
 +const (
-+	sftpBusyListWatchdogTimeout = 18 * time.Second
-+	sftpPrefetchStaleTimeout    = 20 * time.Second
++	sftpBusyListWatchdogTimeout = 35 * time.Second
++	sftpPrefetchStaleTimeout    = 40 * time.Second
++	sftpListRetryBaseDelay      = 1 * time.Second
++	sftpListRetryMaxDelay       = 5 * time.Second
 +)
 +
 +type sftpBusyWatchEntry struct {
@@ -30250,10 +30995,27 @@ index 00000000..d578e06c
 +	stopWake  func()
 +}
 +
++type sftpListTarget struct {
++	path     string
++	nav      sftpNavigation
++	startup  bool
++	fallback string
++}
++
++type sftpListRetryEntry struct {
++	target         sftpListTarget
++	attempt        int
++	nextRetryAt    time.Time
++	waitingBackoff bool
++	stopWake       func()
++}
++
 +var (
-+	sftpRecoveryMu sync.Mutex
-+	sftpBusyWatch  = map[*sftpView]*sftpBusyWatchEntry{}
-+	sftpPrefetchAt = map[*sftpView]map[string]time.Time{}
++	sftpRecoveryMu  sync.Mutex
++	sftpBusyWatch   = map[*sftpView]*sftpBusyWatchEntry{}
++	sftpPrefetchAt  = map[*sftpView]map[string]time.Time{}
++	sftpListTargets = map[*sftpView]sftpListTarget{}
++	sftpListRetries = map[*sftpView]*sftpListRetryEntry{}
 +)
 +
 +// noteSFTPPrefetchStarted 记录目录预取发起时间，防止未回包的僵尸预取永久占用映射表。
@@ -30294,8 +31056,26 @@ index 00000000..d578e06c
 +	return false
 +}
 +
++// noteSFTPListTarget 记录当前前台目录读取请求参数，供超时或慢网失败后无缝重放。
++func noteSFTPListTarget(view *sftpView, remotePath string, nav sftpNavigation, startup bool, fallback string) {
++	if view == nil {
++		return
++	}
++	sftpRecoveryMu.Lock()
++	sftpListTargets[view] = sftpListTarget{
++		path:     remotePath,
++		nav:      nav,
++		startup:  startup,
++		fallback: fallback,
++	}
++	sftpRecoveryMu.Unlock()
++}
++
 +// clearSFTPBusyWatch 清理当前视图的超时监视器。
 +func clearSFTPBusyWatch(view *sftpView) {
++	if view == nil {
++		return
++	}
 +	sftpRecoveryMu.Lock()
 +	entry := sftpBusyWatch[view]
 +	delete(sftpBusyWatch, view)
@@ -30305,9 +31085,246 @@ index 00000000..d578e06c
 +	}
 +}
 +
++// clearSFTPListRetry 终止并清理当前视图的目录自动重试计划。
++func clearSFTPListRetry(view *sftpView) {
++	if view == nil {
++		return
++	}
++	sftpRecoveryMu.Lock()
++	entry := sftpListRetries[view]
++	delete(sftpListRetries, view)
++	sftpRecoveryMu.Unlock()
++	if entry != nil && entry.stopWake != nil {
++		entry.stopWake()
++	}
++}
++
++// hasSFTPListRetry 报告当前视图是否处于目录读取自动重试周期中。
++func hasSFTPListRetry(view *sftpView) bool {
++	if view == nil {
++		return false
++	}
++	sftpRecoveryMu.Lock()
++	_, ok := sftpListRetries[view]
++	sftpRecoveryMu.Unlock()
++	return ok
++}
++
++// cleanupSFTPRecovery 在会话断开或关闭面板时彻底释放恢复与重试状态。
++func cleanupSFTPRecovery(view *sftpView) {
++	if view == nil {
++		return
++	}
++	clearSFTPBusyWatch(view)
++	clearSFTPListRetry(view)
++	sftpRecoveryMu.Lock()
++	delete(sftpListTargets, view)
++	delete(sftpPrefetchAt, view)
++	sftpRecoveryMu.Unlock()
++}
++
++func sftpListRetryDelay(attempt int) time.Duration {
++	switch {
++	case attempt <= 1:
++		return sftpListRetryBaseDelay
++	case attempt == 2:
++		return 2 * time.Second
++	case attempt == 3:
++		return 3 * time.Second
++	default:
++		return sftpListRetryMaxDelay
++	}
++}
++
++func isSFTPListTimeoutError(err error) bool {
++	if err == nil {
++		return false
++	}
++	if errors.Is(err, sftpclient.ErrListTimeout) || errors.Is(err, context.DeadlineExceeded) {
++		return true
++	}
++	var netErr net.Error
++	if errors.As(err, &netErr) && netErr.Timeout() {
++		return true
++	}
++	msg := strings.ToLower(err.Error())
++	return strings.Contains(msg, "timeout") || strings.Contains(msg, "timed out")
++}
++
++// isRetryableSFTPListError 判断目录读取错误是否属于慢网/超时/瞬断等可自动重试错误。
++// 用户主动取消、目录不存在、权限不足或非目录等永久性逻辑错误不参与重试。
++func isRetryableSFTPListError(err error) bool {
++	if err == nil || errors.Is(err, sftpclient.ErrCanceled) {
++		return false
++	}
++	if sftpclient.IsPathNotFound(err) || errors.Is(err, os.ErrNotExist) || errors.Is(err, os.ErrPermission) {
++		return false
++	}
++	msg := strings.ToLower(err.Error())
++	if strings.Contains(msg, "permission denied") ||
++		strings.Contains(msg, "access is denied") ||
++		strings.Contains(msg, "not a directory") ||
++		strings.Contains(msg, "no such file") {
++		return false
++	}
++	return true
++}
++
++// scheduleSFTPListRetry 为目录读取安排无限退避自动重试，直到读取成功或用户主动取消/切换目录。
++func (state *State) scheduleSFTPListRetry(view *sftpView, target sftpListTarget, err error) {
++	if view == nil || view.worker == nil {
++		clearSFTPListRetry(view)
++		return
++	}
++	clearSFTPBusyWatch(view)
++	now := time.Now()
++
++	sftpRecoveryMu.Lock()
++	entry := sftpListRetries[view]
++	var oldStop func()
++	if entry == nil {
++		entry = &sftpListRetryEntry{target: target, attempt: 1}
++		sftpListRetries[view] = entry
++	} else {
++		oldStop = entry.stopWake
++		entry.attempt++
++		if target.path != "" || target.startup || target.nav.path != "" {
++			entry.target = target
++		}
++	}
++	attempt := entry.attempt
++	delay := sftpListRetryDelay(attempt)
++	entry.nextRetryAt = now.Add(delay)
++	entry.waitingBackoff = true
++	entry.stopWake = state.scheduleWake(delay + 50*time.Millisecond)
++	sftpRecoveryMu.Unlock()
++
++	if oldStop != nil {
++		oldStop()
++	}
++
++	view.busy = false
++	view.waiting, view.waitingID, view.waitingNavigation = "", 0, sftpNavigation{}
++	view.errorText = ""
++	if err == nil || isSFTPListTimeoutError(err) {
++		view.status = fmt.Sprintf("SFTP 目录读取超时，正在自动重试（第 %d 次）…", attempt)
++	} else {
++		view.status = fmt.Sprintf("SFTP 目录读取失败，正在自动重试（第 %d 次）…", attempt)
++	}
++	state.invalidateWindow()
++	view.invalidateDetached()
++}
++
++// scheduleSFTPListRetryOnError 在 pumpSFTP 收到可重试的目录读取失败结果时接管并进入自动重试。
++func (state *State) scheduleSFTPListRetryOnError(session *Session, view *sftpView, result sftpclient.Result) bool {
++	if view == nil || view.worker == nil || result.Operation != sftpclient.OperationList || result.Err == nil {
++		return false
++	}
++	if state.separateFileConnection(session, view, result) {
++		clearSFTPListRetry(view)
++		return true
++	}
++	if !isRetryableSFTPListError(result.Err) {
++		clearSFTPListRetry(view)
++		return false
++	}
++	sftpRecoveryMu.Lock()
++	saved := sftpListTargets[view]
++	sftpRecoveryMu.Unlock()
++
++	target := saved
++	if view.navigation.id != 0 || view.navigation.path != "" {
++		target.nav = view.navigation
++	}
++	if target.path == "" {
++		if target.nav.path != "" {
++			target.path = target.nav.path
++		} else {
++			target.path = result.Path
++		}
++	}
++	view.navigation = sftpNavigation{}
++	state.scheduleSFTPListRetry(view, target, result.Err)
++	return true
++}
++
++// runPendingSFTPListRetry 在退避到期后自动重发目录读取请求。
++func (state *State) runPendingSFTPListRetry(view *sftpView, now time.Time) bool {
++	if view == nil {
++		return false
++	}
++	sftpRecoveryMu.Lock()
++	entry := sftpListRetries[view]
++	if entry == nil || !entry.waitingBackoff {
++		sftpRecoveryMu.Unlock()
++		return false
++	}
++	if view.worker == nil {
++		oldStop := entry.stopWake
++		delete(sftpListRetries, view)
++		sftpRecoveryMu.Unlock()
++		if oldStop != nil {
++			oldStop()
++		}
++		return false
++	}
++	if now.Before(entry.nextRetryAt) {
++		sftpRecoveryMu.Unlock()
++		return true
++	}
++	if view.extracting || view.busy {
++		oldStop := entry.stopWake
++		entry.nextRetryAt = now.Add(time.Second)
++		entry.stopWake = state.scheduleWake(time.Second + 50*time.Millisecond)
++		sftpRecoveryMu.Unlock()
++		if oldStop != nil {
++			oldStop()
++		}
++		return true
++	}
++	oldStop := entry.stopWake
++	entry.stopWake = nil
++	entry.waitingBackoff = false
++	target := entry.target
++	attempt := entry.attempt
++	sftpRecoveryMu.Unlock()
++
++	if oldStop != nil {
++		oldStop()
++	}
++
++	view.navigationID++
++	nav := target.nav
++	nav.id = view.navigationID
++	if nav.path == "" && target.path != "" {
++		nav.path = target.path
++	}
++	view.navigation = nav
++	target.nav = nav
++	noteSFTPListTarget(view, target.path, nav, target.startup, target.fallback)
++
++	var queued bool
++	if target.startup {
++		queued = view.worker.ListStartupFolder(target.path, target.fallback, nav.id)
++	} else {
++		queued = view.worker.ListWithID(target.path, nav.id)
++	}
++	state.sftpListingQueued(view, queued)
++	if !queued {
++		state.scheduleSFTPListRetry(view, target, sftpclient.ErrListTimeout)
++		return true
++	}
++	view.status = fmt.Sprintf("SFTP 目录读取重试中（第 %d 次）…", attempt)
++	view.errorText = ""
++	state.invalidateWindow()
++	view.invalidateDetached()
++	return false
++}
++
 +// watchSFTPBusyRecovery 在每次 Wake 轮询 SFTP 状态：
-+// 1. 清理超过 20 秒未完成的僵尸预取项；
-+// 2. 若目录读取导致 view.busy 持续锁死超过 18 秒，自动解锁面板并重建 SFTP 子系统。
++// 1. 清理滞留过久的僵尸预取项；
++// 2. 驱动到期的目录读取自动退避重试；
++// 3. 若目录读取导致 view.busy 持续停滞超过阈值，安全重置通道（不中断活跃传输）并自动无限重试。
 +func (state *State) watchSFTPBusyRecovery(view *sftpView) {
 +	if view == nil {
 +		return
@@ -30330,7 +31347,11 @@ index 00000000..d578e06c
 +	}
 +	sftpRecoveryMu.Unlock()
 +
-+	if !view.busy || view.operation != sftpclient.OperationList || view.extracting {
++	if state.runPendingSFTPListRetry(view, now) {
++		return
++	}
++
++	if !view.busy || view.operation != sftpclient.OperationList || view.extracting || view.preparingPath != "" {
 +		clearSFTPBusyWatch(view)
 +		return
 +	}
@@ -30362,15 +31383,32 @@ index 00000000..d578e06c
 +		return
 +	}
 +
-+	// 超过阈值仍未回包：自动强制解除 busy 锁死并重置底层 SFTP 通道
++	// 超过阈值仍未回包：保留目标导航信息，安全恢复通道并进入自动重试，不中断正在进行的传输
++	sftpRecoveryMu.Lock()
++	target := sftpListTargets[view]
++	sftpRecoveryMu.Unlock()
++	if view.waiting != "" {
++		target.path = view.waiting
++		if view.waitingNavigation.id != 0 || view.waitingNavigation.path != "" {
++			target.nav = view.waitingNavigation
++		}
++		target.startup = false
++		target.fallback = ""
++	} else if view.navigation.id != 0 || view.navigation.path != "" {
++		target.nav = view.navigation
++		if target.path == "" {
++			target.path = view.navigation.path
++		}
++	}
++
 +	clearSFTPBusyWatch(view)
-+	state.cancelSFTPNavigation(view)
 +	clear(view.prefetching)
 +	if view.worker != nil {
-+		view.worker.Cancel()
++		view.worker.ResetClientForList()
 +	}
-+	view.busy = false
-+	view.errorText = "SFTP 目录读取超时，已自动恢复通道，请重新操作"
++	view.navigation = sftpNavigation{}
++	view.waiting, view.waitingID, view.waitingNavigation = "", 0, sftpNavigation{}
++	state.scheduleSFTPListRetry(view, target, sftpclient.ErrListTimeout)
 +}
 diff --git a/internal/workbench/sftp_rename.go b/internal/workbench/sftp_rename.go
 index 4eeeb64a..d53f7fb7 100644
@@ -35099,7 +36137,7 @@ index 70dd92c0..4709cdc6 100644
  	if home == "" {
  		return directory
 diff --git a/internal/workbench/terminal.go b/internal/workbench/terminal.go
-index cdebb7f5..b16a1a3f 100644
+index cdebb7f5..04fe1236 100644
 --- a/internal/workbench/terminal.go
 +++ b/internal/workbench/terminal.go
 @@ -65,7 +65,7 @@ type predictedInput interface {
@@ -35127,7 +36165,49 @@ index cdebb7f5..b16a1a3f 100644
  	// takeOutput brings in what the shell has already echoed, so the screen is
  	// read after the echo of the keys that came before an Enter. It parses one
  	// slice at most: a key is never made to wait for a backlog, whose echo of it
-@@ -675,6 +677,14 @@ func (state *State) configureTerminal(session *Session) {
+@@ -435,6 +437,9 @@ func (t *terminal) holdSync(on bool) {
+ 	// The snapshot keeps the context the live view would read around its
+ 	// edges, so a held frame highlights wrapped lines as the live one does.
+ 	first, last := t.screen.ViewLine(0), t.screen.ViewLine(rows-1)
++	if last < 0 {
++		last = t.screen.Scrollback() + rows - 1
++	}
+ 	context := logicalContextRows(cols)
+ 	if start, _, ok := t.screen.LogicalLineRange(0, first-context, last); ok {
+ 		first = start
+@@ -517,6 +522,21 @@ func (t *terminal) presentedViewOffset() int {
+ 	return t.screen.ViewOffset()
+ }
+ 
++func (t *terminal) presentedMinViewOffset() int {
++	if t.sync != nil {
++		percent := t.screen.OverscrollPercent()
++		if t.sync.alt || t.sync.rows <= 1 || percent <= 0 {
++			return 0
++		}
++		lines := (t.sync.rows * percent) / 100
++		if lines >= t.sync.rows {
++			lines = t.sync.rows - 1
++		}
++		return -lines
++	}
++	return t.screen.MinViewOffset()
++}
++
+ func (t *terminal) presentedRow(row int) term.Row {
+ 	if t.sync != nil {
+ 		if row < -t.sync.visible || row+t.sync.visible >= len(t.sync.lines) {
+@@ -611,6 +631,9 @@ func (t *terminal) syncRemaining() time.Duration {
+ }
+ 
+ func (state *State) configureTerminal(session *Session) {
++	if session.term != nil && session.term.screen != nil {
++		session.term.screen.SetOverscrollPercent(state.terminalOverscrollPercent())
++	}
+ 	session.outputAlert.commandRunning = false
+ 	session.outputAlert.completionKnown = false
+ 	session.outputAlert.promptSeen = false
+@@ -675,6 +698,14 @@ func (state *State) configureTerminal(session *Session) {
  			current.term.reportedHome = home
  		}
  	})
@@ -35142,7 +36222,7 @@ index cdebb7f5..b16a1a3f 100644
  	session.term.screen.SetPromptStart(func() {
  		if current, ok := state.sessionByIDPointer(sessionID); ok && current.term != nil {
  			t := current.term
-@@ -690,6 +700,7 @@ func (state *State) configureTerminal(session *Session) {
+@@ -690,6 +721,7 @@ func (state *State) configureTerminal(session *Session) {
  			}
  			t.execInputSawText = false
  			if t.commandActive || (!t.commandReporting && t.folderIntegrationSeen && t.keyedSincePrompt) {
@@ -35150,7 +36230,7 @@ index cdebb7f5..b16a1a3f 100644
  				t.commandActive = false
  				if t.syncCommandPending {
  					t.syncCommandPending = false
-@@ -763,6 +774,7 @@ func (state *State) configureTerminal(session *Session) {
+@@ -763,6 +795,7 @@ func (state *State) configureTerminal(session *Session) {
  			if current.term != nil {
  				current.term.recorder.Reset()
  				current.term.execCommandEnded = true
@@ -35158,7 +36238,7 @@ index cdebb7f5..b16a1a3f 100644
  				if current.term.commandActive {
  					current.term.commandActive = false
  					if current.term.syncCommandPending {
-@@ -1000,6 +1012,14 @@ func (t *terminal) observePredictionInput() {
+@@ -1000,6 +1033,14 @@ func (t *terminal) observePredictionInput() {
  func (t *terminal) writeScreen(p []byte) {
  	generation := t.screen.BufferGeneration()
  	t.screen.Write(p)
@@ -35173,7 +36253,7 @@ index cdebb7f5..b16a1a3f 100644
  	t.reconcileSelection(generation)
  }
  
-@@ -1017,6 +1037,9 @@ func (t *terminal) reconcileSelection(generation uint64) {
+@@ -1017,6 +1058,9 @@ func (t *terminal) reconcileSelection(generation uint64) {
  // control sequences are ASCII and survive unchanged; a UTF-8 shell is a plain
  // write. zmodem and other binary protocols call shell.Write directly instead.
  func (t *terminal) writeShellInput(p []byte) bool {
@@ -35183,7 +36263,7 @@ index cdebb7f5..b16a1a3f 100644
  	if t.injection.holding() {
  		// The shell is being handed its integration; anything typed now would
  		// land in the middle of that line. Keep it in order and write it when
-@@ -1459,7 +1482,7 @@ func (state *State) openShell(session *Session) {
+@@ -1459,7 +1503,7 @@ func (state *State) openShell(session *Session) {
  	// A container shell is not the host's shell: it has no folder or prompt to
  	// report, whether it runs over SSH or in a distribution.
  	config.IntegrateShell = session.containerCommand == "" && (session.isLocal() || (session.host.isSSH() && !session.host.bootTerminal() && !session.host.interactiveOnly() &&
@@ -35192,7 +36272,7 @@ index cdebb7f5..b16a1a3f 100644
  			!state.history.suggestOff && !session.host.NoHistory)))
  	config.IntegrationToken = t.folderToken
  	if !session.isLocal() {
-@@ -2694,7 +2717,7 @@ func (state *State) terminalText(sessionID uint32, event app.TextEvent) app.Text
+@@ -2694,7 +2738,7 @@ func (state *State) terminalText(sessionID uint32, event app.TextEvent) app.Text
  			return app.TextState{Redraw: true}
  		}
  		redraw = t.prediction.reset()
@@ -35201,7 +36281,25 @@ index cdebb7f5..b16a1a3f 100644
  	case app.TextPasteNoText:
  		if state.modal != modalTerminalInput && state.pasteClipboardImage(session) {
  			return app.TextState{}
-@@ -3102,6 +3125,9 @@ func (state *State) Scroll(event gfx.ScrollEvent) gfx.EventResult {
+@@ -2937,7 +2981,7 @@ func (state *State) terminalKey(session *Session, event gfx.KeyEvent) gfx.EventR
+ 		if win32Key {
+ 			logical = term.Win32LogicalKey(event)
+ 		}
+-		scrolled := t.screen.ViewOffset() > 0
++		scrolled := t.screen.ViewOffset() != 0
+ 		proof := t.inputLine && !session.isLocal()
+ 		var accepted bool
+ 		if win32Key {
+@@ -2966,7 +3010,7 @@ func (t *terminal) applyTypedKeyPrediction(logical []byte, now time.Duration, pr
+ 
+ // prepareTypedKey reports whether typing will change the view or its prediction.
+ func (t *terminal) prepareTypedKey(logical []byte) bool {
+-	scrolled := t.screen.ViewOffset() > 0
++	scrolled := t.screen.ViewOffset() != 0
+ 	if len(logical) == 1 && (logical[0] == '\t' || logical[0] == '\r' || logical[0] == '\n') {
+ 		return t.prediction.seal() || scrolled
+ 	}
+@@ -3102,6 +3146,9 @@ func (state *State) Scroll(event gfx.ScrollEvent) gfx.EventResult {
  	if state.noteExit != nil {
  		return gfx.EventResult{Handled: true}
  	}
@@ -35211,7 +36309,7 @@ index cdebb7f5..b16a1a3f 100644
  	if state.modal == modalPasteReview {
  		return state.scrollPasteReview(event)
  	}
-@@ -3113,6 +3139,9 @@ func (state *State) Scroll(event gfx.ScrollEvent) gfx.EventResult {
+@@ -3113,6 +3160,9 @@ func (state *State) Scroll(event gfx.ScrollEvent) gfx.EventResult {
  	if state.modal == modalFileProperties {
  		return gfx.EventResult{Handled: true}
  	}
@@ -35221,7 +36319,7 @@ index cdebb7f5..b16a1a3f 100644
  	if state.modal == modalRecordingPlayback {
  		return state.scrollRecordingPlayback(event)
  	}
-@@ -3176,6 +3205,9 @@ func (state *State) Scroll(event gfx.ScrollEvent) gfx.EventResult {
+@@ -3176,6 +3226,9 @@ func (state *State) Scroll(event gfx.ScrollEvent) gfx.EventResult {
  	if result, handled := state.menuWheel(event); handled {
  		return result
  	}
@@ -35231,7 +36329,7 @@ index cdebb7f5..b16a1a3f 100644
  	if result := state.toolbarDockScroll(event); result.Handled {
  		return result
  	}
-@@ -3232,6 +3264,9 @@ func (state *State) Scroll(event gfx.ScrollEvent) gfx.EventResult {
+@@ -3232,6 +3285,9 @@ func (state *State) Scroll(event gfx.ScrollEvent) gfx.EventResult {
  	if result, handled := state.aiScroll(event); handled {
  		return result
  	}
@@ -35241,6 +36339,23 @@ index cdebb7f5..b16a1a3f 100644
  	tabScroll := &state.tabStrip
  	if state.tabOrientation == tabsVertical && state.fileTabCount() > 0 &&
  		pointInRect(event.X, event.Y, state.fileTabStrip.area) {
+@@ -3502,3 +3558,16 @@ func (state *State) sessionByIDPointer(id uint32) (*Session, bool) {
+ 	}
+ 	return nil, false
+ }
++
++func (state *State) terminalOverscrollPercent() int {
++	return min(max(int(state.terminalOverscroll.Value+0.5), 0), 100)
++}
++
++func (state *State) applyTerminalOverscroll() {
++	percent := state.terminalOverscrollPercent()
++	for i := range state.sessions {
++		if t := state.sessions[i].term; t != nil && t.screen != nil {
++			t.screen.SetOverscrollPercent(percent)
++		}
++	}
++}
 diff --git a/internal/workbench/terminal_find_settings.go b/internal/workbench/terminal_find_settings.go
 index f8638c57..d47e8f65 100644
 --- a/internal/workbench/terminal_find_settings.go
@@ -35334,6 +36449,21 @@ index 8f34c957..d1f5117f 100644
 +			})
  		})
  	})
+ }
+diff --git a/internal/workbench/terminal_link.go b/internal/workbench/terminal_link.go
+index ff04688a..a17c77e5 100644
+--- a/internal/workbench/terminal_link.go
++++ b/internal/workbench/terminal_link.go
+@@ -109,5 +109,9 @@ func terminalBufferPositionLess(left, right term.BufferPosition) bool {
+ }
+ 
+ func terminalLinkPosition(screen *term.Terminal, position term.Position) term.BufferPosition {
+-	return term.BufferPosition{Line: screen.ViewLine(0) + position.Row, Column: position.Column}
++	line := screen.ViewLine(position.Row)
++	if line < 0 {
++		return term.BufferPosition{Line: -1, Column: position.Column}
++	}
++	return term.BufferPosition{Line: line, Column: position.Column}
  }
 diff --git a/internal/workbench/terminal_menu.go b/internal/workbench/terminal_menu.go
 index 32a73a95..fa30d1c2 100644
@@ -35622,6 +36752,115 @@ index 00000000..5e207d2c
 +	}
 +	return string(buf)
 +}
+diff --git a/internal/workbench/terminal_scrollbar.go b/internal/workbench/terminal_scrollbar.go
+index e96de193..93644335 100644
+--- a/internal/workbench/terminal_scrollbar.go
++++ b/internal/workbench/terminal_scrollbar.go
+@@ -57,7 +57,7 @@ func (s scrollbarSize) pixels() float32 {
+ // the bar stays visible against the held snapshot so progress bars using DEC
+ // mode 2026 do not flicker the scrollbar or drop its fade animation.
+ func (t *terminal) terminalScrollbarShown() bool {
+-	return !t.presentedAltScreen() && t.presentedScrollback() > 0
++	return !t.presentedAltScreen() && (t.presentedScrollback() > 0 || t.presentedViewOffset() < 0)
+ }
+ 
+ // paintTerminalScrollbar paints the bar over the right edge of the grid, in the
+@@ -172,7 +172,8 @@ func (state *State) terminalBarFade(canvas *gfx.Canvas, session *Session) float3
+ func (state *State) terminalScrollGeometry(session *Session, area gfx.Rect) base.ScrollAreaGeometry {
+ 	t := session.term
+ 	scrollback := t.presentedScrollback()
+-	history := float32(scrollback) * state.cellHeight
++	minOffset := t.presentedMinViewOffset()
++	history := float32(scrollback-minOffset) * state.cellHeight
+ 	return base.LayoutScrollArea(area, gfx.Size{Width: area.Width, Height: area.Height + history},
+ 		base.ScrollAreaLayout{
+ 			OffsetY: float32(scrollback-t.presentedViewOffset()) * state.cellHeight,
+diff --git a/internal/workbench/terminal_selection.go b/internal/workbench/terminal_selection.go
+index a73d1102..03106b46 100644
+--- a/internal/workbench/terminal_selection.go
++++ b/internal/workbench/terminal_selection.go
+@@ -614,7 +614,7 @@ func (state *State) terminalPointer(session *Session, event gfx.PointerEvent) gf
+ 			if event.ClickCount >= 3 {
+ 				unit = unitLine
+ 			}
+-			selection.beginUnit(terminal.screen, terminal.screen.PointAt(position), unit)
++			selection.beginUnit(terminal.screen, terminal.screen.ClampPoint(terminal.screen.PointAt(position)), unit)
+ 			result := gfx.EventResult{Handled: true, Repaint: true}
+ 			if state.terminalCopyOnSelect {
+ 				result.ClipboardText = selection.text(terminal.screen)
+@@ -626,7 +626,7 @@ func (state *State) terminalPointer(session *Session, event gfx.PointerEvent) gf
+ 		if event.Modifiers&gfx.ModifierShift != 0 {
+ 			// Shift-click stretches the selection to here. It is the terminal's own
+ 			// selection even when a program has the mouse, which Shift hands back.
+-			if changed, ok := selection.extendTo(terminal.screen.PointAt(position)); ok {
++			if changed, ok := selection.extendTo(terminal.screen.ClampPoint(terminal.screen.PointAt(position))); ok {
+ 				return gfx.EventResult{Handled: true, Repaint: changed || linkChanged}
+ 			}
+ 		}
+@@ -638,12 +638,12 @@ func (state *State) terminalPointer(session *Session, event gfx.PointerEvent) gf
+ 			if linksEnabled && event.Button == gfx.PointerButtonPrimary {
+ 				linkChanged = terminal.links.press(terminal.screen, linkPosition) || linkChanged
+ 			}
+-			return gfx.EventResult{Handled: true, Repaint: selection.beginBlock(terminal.screen.PointAt(position)) || linkChanged}
++			return gfx.EventResult{Handled: true, Repaint: selection.beginBlock(terminal.screen.ClampPoint(terminal.screen.PointAt(position))) || linkChanged}
+ 		}
+ 		if linksEnabled && event.Button == gfx.PointerButtonPrimary {
+ 			linkChanged = terminal.links.press(terminal.screen, linkPosition) || linkChanged
+ 		}
+-		return gfx.EventResult{Handled: true, Repaint: selection.begin(terminal.screen.PointAt(position)) || linkChanged}
++		return gfx.EventResult{Handled: true, Repaint: selection.begin(terminal.screen.ClampPoint(terminal.screen.PointAt(position))) || linkChanged}
+ 	case gfx.PointerMove:
+ 		if !selection.dragging || !event.Captured {
+ 			if !linksEnabled {
+@@ -653,7 +653,7 @@ func (state *State) terminalPointer(session *Session, event gfx.PointerEvent) gf
+ 			_, hovered := terminal.links.hoveredLink(terminal.screen)
+ 			return gfx.EventResult{Handled: hovered, Repaint: changed}
+ 		}
+-		changed := selection.extendUnit(terminal.screen, terminal.screen.PointAt(position))
++		changed := selection.extendUnit(terminal.screen, terminal.screen.ClampPoint(terminal.screen.PointAt(position)))
+ 		state.armSelectionScroll(session, event, position.Column)
+ 		if changed {
+ 			changed = terminal.links.clear() || changed
+@@ -673,7 +673,7 @@ func (state *State) terminalPointer(session *Session, event gfx.PointerEvent) gf
+ 		}
+ 		changed := false
+ 		if event.Kind == gfx.PointerUp {
+-			changed = selection.extendUnit(terminal.screen, terminal.screen.PointAt(position))
++			changed = selection.extendUnit(terminal.screen, terminal.screen.ClampPoint(terminal.screen.PointAt(position)))
+ 		}
+ 		selection.dragging = false
+ 		selection.edge = selectionEdge{}
+@@ -786,7 +786,7 @@ func (state *State) stepSelectionScroll(terminal *terminal, now time.Duration) {
+ 		terminal.layoutUnwrapped(cols, rows, terminal.screen.Cursor())
+ 		position = terminal.unwrapped.position(edge.column, row)
+ 	}
+-	if selection.extendUnit(terminal.screen, terminal.screen.PointAt(position)) {
++	if selection.extendUnit(terminal.screen, terminal.screen.ClampPoint(terminal.screen.PointAt(position))) {
+ 		state.publishTerminalPrimary(terminal)
+ 	}
+ }
+@@ -879,7 +879,7 @@ func (terminal *terminal) sendMouse(event term.MouseEvent) bool {
+ 	if !ok {
+ 		return false
+ 	}
+-	repaint := terminal.selection.selected || terminal.screen.ViewOffset() > 0
++	repaint := terminal.selection.selected || terminal.screen.ViewOffset() != 0
+ 	terminal.send(report)
+ 	return repaint
+ }
+diff --git a/internal/workbench/terminal_wrap.go b/internal/workbench/terminal_wrap.go
+index 3a3cfd07..d54a5cba 100644
+--- a/internal/workbench/terminal_wrap.go
++++ b/internal/workbench/terminal_wrap.go
+@@ -201,5 +201,8 @@ func (t *terminal) scrollLines(lines int) bool {
+ 		}
+ 		row++
+ 	}
++	if lines < 0 && row == hi {
++		return t.screen.Scroll(lines)
++	}
+ 	return t.screen.Scroll(rows - 1 - row)
+ }
 diff --git a/internal/workbench/toolbar_dock.go b/internal/workbench/toolbar_dock.go
 index 773abfc6..8215a37d 100644
 --- a/internal/workbench/toolbar_dock.go
@@ -35898,7 +37137,7 @@ index 5f886b95..656ef002 100644
 +	}
 +}
 diff --git a/internal/workbench/workbench.go b/internal/workbench/workbench.go
-index 52bc67b6..4cddf6ea 100644
+index 52bc67b6..8ccb8234 100644
 --- a/internal/workbench/workbench.go
 +++ b/internal/workbench/workbench.go
 @@ -34,6 +34,7 @@ import (
@@ -35917,7 +37156,15 @@ index 52bc67b6..4cddf6ea 100644
  	hitDialogVaultForget       = tree.ID(shellHits, "dialog-vault-forget")
  	hitDialogLabel             = tree.ID(shellHits, "dialog-label")
  	hitDialogAddress           = tree.ID(shellHits, "dialog-address")
-@@ -271,6 +273,7 @@ var (
+@@ -242,6 +244,7 @@ var (
+ // Settings: its explicit choices.
+ var (
+ 	hitTerminalTransparency             = tree.ID(settingsHits, "terminal-transparency")
++	hitTerminalOverscroll               = tree.ID(settingsHits, "terminal-overscroll")
+ 	hitTerminalBlur                     = tree.ID(settingsHits, "terminal-blur")
+ 	hitD3D11LowMemoryUploads            = tree.ID(settingsHits, "d3d11-low-memory-uploads")
+ 	hitTerminalLineHeight               = tree.ID(settingsHits, "terminal-line-height")
+@@ -271,6 +274,7 @@ var (
  	hitSettingsWordWrap                 = tree.ID(settingsHits, "settings-word-wrap")
  	hitSettingsLatencyToggle            = tree.ID(settingsHits, "settings-latency")
  	hitSettingsLinkPlainClick           = tree.ID(settingsHits, "settings-link-plain-click")
@@ -35925,7 +37172,7 @@ index 52bc67b6..4cddf6ea 100644
  	hitSettingsShareToggle              = tree.ID(settingsHits, "settings-share")
  	hitSettingsSSHDebugToggle           = tree.ID(settingsHits, "settings-ssh-debug")
  	hitSettingsVaultForget              = tree.ID(settingsHits, "settings-vault-forget")
-@@ -345,7 +348,11 @@ var (
+@@ -345,7 +349,11 @@ var (
  	hitSFTPClose           = tree.ID(sftpHits, "sftp-close")
  	hitSFTPUp              = tree.ID(sftpHits, "sftp-up")
  	hitSFTPParentRow       = tree.ID(sftpHits, "parent-row")
@@ -35937,7 +37184,7 @@ index 52bc67b6..4cddf6ea 100644
  	hitSFTPFollowToggle    = tree.ID(sftpHits, "sftp-follow-toggle")
  	hitSFTPDownload        = tree.ID(sftpHits, "sftp-download")
  	hitSFTPUpload          = tree.ID(sftpHits, "sftp-upload")
-@@ -597,17 +604,25 @@ type State struct {
+@@ -597,17 +605,25 @@ type State struct {
  	workspacePaneTabIndices []int
  	// workspacePaneTabChoice is the page Tabs' chosen pane, which a click or
  	// the arrows move; the paint that finds it changed makes that pane active.
@@ -35974,7 +37221,7 @@ index 52bc67b6..4cddf6ea 100644
  	// hiddenNav is the set of page rows the sidebar leaves out. Hiding is the
  	// entry only: the page keeps its section, shortcuts and command entry.
  	hiddenNav navHidden
-@@ -635,6 +650,7 @@ type State struct {
+@@ -635,6 +651,7 @@ type State struct {
  	sftpMenu           sftpMenu
  	sftpHeaderMenu     sftpHeaderMenuRequest
  	fileProperties     sftpFileProperties
@@ -35982,7 +37229,7 @@ index 52bc67b6..4cddf6ea 100644
  	popups             popupMenus
  	selectedHostID     uint32
  	hostRevealID       uint32
-@@ -688,6 +704,8 @@ type State struct {
+@@ -688,6 +705,8 @@ type State struct {
  	bastionAllCountText    string
  	proxyBatch             proxyBatchAssociateDialog
  	activeSection          uint8
@@ -35991,7 +37238,7 @@ index 52bc67b6..4cddf6ea 100644
  	hostFilterOn           bool   // only the group named hostFilter is listed
  	hostFilter             string // a group name; empty is the unnamed bucket
  	hostFilterMenu         bool   // the chips that did not fit, as a menu
-@@ -703,6 +721,7 @@ type State struct {
+@@ -703,6 +722,7 @@ type State struct {
  	hostGroupCopy     bool
  	hostClipboard     []uint32
  	hostBlankMenu     hostBlankMenu
@@ -35999,7 +37246,7 @@ index 52bc67b6..4cddf6ea 100644
  	hostSelectionText string
  	// inputGapNote is the last terminal input gap reported to the log, so a
  	// paint that keeps asking for a surface that cannot exist logs it once.
-@@ -713,6 +732,7 @@ type State struct {
+@@ -713,6 +733,7 @@ type State struct {
  	hostGroups         []hostGroup
  	hostSide           hostCatalogSide
  	hostLoginHint      hostDefaultUserHintCache
@@ -36007,7 +37254,16 @@ index 52bc67b6..4cddf6ea 100644
  	hostsPanel         hostsPanel
  	adbMirroring       map[string]bool
  	// panelDocks is the edge each side panel is docked to (dock_plan.go), and
-@@ -943,6 +963,9 @@ type State struct {
+@@ -888,6 +909,8 @@ type State struct {
+ 	applicationThemeUI   applicationThemeControls
+ 	cornerStyle          cornerStyle
+ 	terminalTransparency ui.SliderState
++	terminalOverscroll    ui.SliderState
++	terminalOverscrollSet bool
+ 	// terminalBlur is the radius in points where the platform honors one, and
+ 	// an on/off value elsewhere: zero leaves the window unblurred.
+ 	terminalBlur ui.SliderState
+@@ -943,6 +966,9 @@ type State struct {
  	terminalFontSize   float32
  	terminalFontFace   gfx.MonoFace
  	terminalLineHeight ui.SliderState
@@ -36017,7 +37273,7 @@ index 52bc67b6..4cddf6ea 100644
  	terminalScrollback int
  	scrollbackEdit     numberStepperEdit
  	workspacePanesEdit numberStepperEdit
-@@ -1030,15 +1053,22 @@ type State struct {
+@@ -1030,15 +1056,22 @@ type State struct {
  	quitKeepWindows quitKeepWindowsPrompt
  	relaunchAction  relaunchAction
  	// The file panel's settings and the folders kept for each host.
@@ -36049,7 +37305,7 @@ index 52bc67b6..4cddf6ea 100644
  	// sftpShowHidden and sftpLocalShowHidden are the last visibility choices of
  	// the server and this computer's file panes: the next pane of each side
  	// opens the way the last one was left. A server lists its dotfiles by
-@@ -1056,10 +1086,16 @@ type State struct {
+@@ -1056,10 +1089,16 @@ type State struct {
  	directCopies map[directCopyKey]func()
  	// filePreviewMB bounds what a document window loads, in megabytes. The Files
  	// settings choose it with a stepper that has no upper bound.
@@ -36070,7 +37326,7 @@ index 52bc67b6..4cddf6ea 100644
  	// sftpTypeIcons is the system icon of each file extension, shared by every
  	// row and every listing. A nil map means none has been asked for yet.
  	sftpTypeIcons map[string]*fileIconSlot
-@@ -1067,36 +1103,63 @@ type State struct {
+@@ -1067,36 +1106,63 @@ type State struct {
  	// sftpColumnModifiedText and sftpColumnShortText are what the modification
  	// time and its year-less form measure at the current interface font and
  	// text size, refreshed on every paint.
@@ -36164,7 +37420,7 @@ index 52bc67b6..4cddf6ea 100644
  
  	terminalDirectoryDirty bool
  	// terminalCursorSteady keeps the terminal cursor from blinking.
-@@ -1228,6 +1291,8 @@ type State struct {
+@@ -1228,6 +1294,8 @@ type State struct {
  	// pasteConfirmOff skips the multi-line paste confirmation; see
  	// paste_review.go.
  	pasteConfirmOff       bool
@@ -36173,7 +37429,7 @@ index 52bc67b6..4cddf6ea 100644
  	pasteLineDelayMS      int
  	pasteLineDelayEdit    numberStepperEdit
  	containerShellMode    containerShellMode
-@@ -1359,6 +1424,7 @@ type State struct {
+@@ -1359,6 +1427,7 @@ type State struct {
  	// window buttons cover, as the last paint's canvas reported them: none in
  	// full screen.
  	titlebarLeading, titlebarTrailing float32
@@ -36181,7 +37437,7 @@ index 52bc67b6..4cddf6ea 100644
  	cellWidth, cellHeight             float32
  	// cellPixelWidth and cellPixelHeight are one cell in device pixels as last
  	// handed to the screens and shells; see syncCellPixels.
-@@ -1552,57 +1618,78 @@ func (state *State) Close() {
+@@ -1552,57 +1621,79 @@ func (state *State) Close() {
  func New(options Options) *State {
  	messages := i18n.For(i18n.English)
  	state := &State{
@@ -36244,6 +37500,7 @@ index 52bc67b6..4cddf6ea 100644
 +		windowBarDoubleClick: windowBarDoubleClickMaximize,
 +		quickQAMode:          quickQAManual,
 +		quickQASound:         true,
++		terminalOverscroll: ui.SliderState{Value: 50},
 +		startupReuse:         false,
 +		startupEnabled:       true,
  		// The defaults a fresh window starts from, before the saved state is
@@ -36309,7 +37566,7 @@ index 52bc67b6..4cddf6ea 100644
  	}
  	if options.Group != nil {
  		state.sshDebugLogProcess = &options.Group.sshDebugLog
-@@ -1611,6 +1698,7 @@ func New(options Options) *State {
+@@ -1611,6 +1702,7 @@ func New(options Options) *State {
  	state.localShellMenu.discover = options.InstalledShells
  	state.fonts.symbol = state.options.TerminalSymbolFont
  	state.refreshEditMenu()
@@ -36317,7 +37574,7 @@ index 52bc67b6..4cddf6ea 100644
  	// The command drawer shows by default; a saved state may close it.
  	// The reference cell stands in until the first paint measures the font on the
  	// window's canvas (measureTerminalCell).
-@@ -2153,6 +2241,9 @@ func (state *State) EditorFor(hit gfx.ID) *text.Editor {
+@@ -2153,6 +2245,9 @@ func (state *State) EditorFor(hit gfx.ID) *text.Editor {
  	if editor := state.terminalFindEditor(hit); editor != nil {
  		return editor
  	}
@@ -36327,7 +37584,7 @@ index 52bc67b6..4cddf6ea 100644
  	if editor := state.devEditorFor(hit); editor != nil {
  		return editor
  	}
-@@ -2186,6 +2277,9 @@ func (state *State) Click(id gfx.ID) {
+@@ -2186,6 +2281,9 @@ func (state *State) Click(id gfx.ID) {
  	if state.clickAppLock(id) {
  		return
  	}
@@ -36337,7 +37594,7 @@ index 52bc67b6..4cddf6ea 100644
  	if !state.clickNoteExit(id) {
  		state.click(id, true)
  		state.keepKeyboardOnDesktop()
-@@ -2217,6 +2311,15 @@ func (state *State) click(id gfx.ID, feedback bool) {
+@@ -2217,6 +2315,15 @@ func (state *State) click(id gfx.ID, feedback bool) {
  	if state.pasteLineDelayEdit.editing && id != hitSettingsPasteLineDelayValue {
  		state.commitPasteLineDelayEdit()
  	}
@@ -36353,7 +37610,7 @@ index 52bc67b6..4cddf6ea 100644
  	if state.scrollbackEdit.editing && id != hitSettingsScrollbackValue && id != hitSettingsScrollbackMinus && id != hitSettingsScrollbackPlus {
  		state.commitScrollbackEdit()
  	}
-@@ -2460,6 +2563,9 @@ func (state *State) click(id gfx.ID, feedback bool) {
+@@ -2460,6 +2567,9 @@ func (state *State) click(id gfx.ID, feedback bool) {
  	case modalFileProperties:
  		state.clickFileProperties(id)
  		return
@@ -36363,7 +37620,7 @@ index 52bc67b6..4cddf6ea 100644
  	case modalCommandPalette:
  		state.clickCommandPalette(id)
  		return
-@@ -2555,7 +2661,9 @@ func (state *State) click(id gfx.ID, feedback bool) {
+@@ -2555,7 +2665,9 @@ func (state *State) click(id gfx.ID, feedback bool) {
  		}
  	case id.Scope() == connHits:
  		state.clickConnection(id)
@@ -36374,7 +37631,7 @@ index 52bc67b6..4cddf6ea 100644
  		if session, ok := state.sessionByIDPointer(state.activeSessionID); ok {
  			state.suspendIdleSFTP(session)
  		}
-@@ -2738,6 +2846,8 @@ func (state *State) click(id gfx.ID, feedback bool) {
+@@ -2738,6 +2850,8 @@ func (state *State) click(id gfx.ID, feedback bool) {
  		state.openIconColorPicker()
  	case tree.Within(id.Scope(), settingsHits) || tree.Within(id.Scope(), toolbarSettingsHits):
  		state.clickSettings(id)
@@ -36383,7 +37640,7 @@ index 52bc67b6..4cddf6ea 100644
  	case tree.Within(id.Scope(), forwardsHits):
  		state.clickForwards(id)
  	case tree.Within(id.Scope(), keysHits):
-@@ -3017,6 +3127,9 @@ func (state *State) closeWorkspaceNow(id layoutcore.WorkspaceID) {
+@@ -3017,6 +3131,9 @@ func (state *State) closeWorkspaceNow(id layoutcore.WorkspaceID) {
  	delete(state.managedWorkspaceLayouts, id)
  	state.clearWorkspaceBroadcast(id)
  	for _, sessionID := range sessions {
@@ -36393,7 +37650,7 @@ index 52bc67b6..4cddf6ea 100644
  		state.closeSession(uint32(sessionID))
  	}
  	state.syncActiveSession()
-@@ -3063,6 +3176,8 @@ func (state *State) clickHostDialog(id gfx.ID) {
+@@ -3063,6 +3180,8 @@ func (state *State) clickHostDialog(id gfx.ID) {
  		state.restoreAfterHostDialog()
  	case hitDialogSubmit:
  		state.submitHostDialog()
@@ -36402,7 +37659,7 @@ index 52bc67b6..4cddf6ea 100644
  	case hitDialogVaultForget:
  		state.openVaultForgetFromHostDialog()
  	case hitDialogTest:
-@@ -3297,12 +3412,31 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
+@@ -3297,12 +3416,31 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
  		}
  		return gfx.EventResult{Handled: true}
  	}
@@ -36434,7 +37691,7 @@ index 52bc67b6..4cddf6ea 100644
  	// A drag owns the pointer from the press it captures to its release: the
  	// panes may change size on every motion, and the shells wait for the end.
  	switch event.Kind {
-@@ -3311,6 +3445,11 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
+@@ -3311,6 +3449,11 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
  			state.pointerHeld = true
  		}
  	case gfx.PointerUp, gfx.PointerExit:
@@ -36446,7 +37703,7 @@ index 52bc67b6..4cddf6ea 100644
  		if state.pointerHeld {
  			state.pointerHeld = false
  			state.flushShellSizes()
-@@ -3323,9 +3462,6 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
+@@ -3323,9 +3466,6 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
  		return gfx.EventResult{Handled: true}
  	}
  	defer state.afterEvent(&outcome)
@@ -36456,7 +37713,7 @@ index 52bc67b6..4cddf6ea 100644
  	if event.Kind == gfx.PointerDown && event.Target.IsZero() {
  		// A press on bare ground blurs the window; with a desktop holding the keyboard the
  		// keyboard stays the desktop's, as after a click on one of Motty's controls.
-@@ -3400,6 +3536,11 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
+@@ -3400,6 +3540,11 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
  	if result, handled := state.workspaceLibraryPointer(event); handled {
  		return result
  	}
@@ -36468,7 +37725,7 @@ index 52bc67b6..4cddf6ea 100644
  	if state.modal == modalFileProperties {
  		if event.Target == hitFilePropertiesClose || event.Target == hitFilePropertiesDismiss {
  			return gfx.EventResult{}
-@@ -3497,6 +3638,15 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
+@@ -3497,6 +3642,15 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
  	if result, handled := state.stepperPointer(event, settingsTerminal, hitSettingsPasteLineDelayValue, state.beginPasteLineDelayEdit); handled {
  		return result
  	}
@@ -36484,7 +37741,7 @@ index 52bc67b6..4cddf6ea 100644
  	if result, handled := state.stepperPointer(event, settingsTerminal, hitSettingsScrollbackValue, state.beginScrollbackEdit); handled {
  		return result
  	}
-@@ -3514,6 +3664,16 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
+@@ -3514,6 +3668,16 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
  			return result
  		}
  	}
@@ -36501,7 +37758,7 @@ index 52bc67b6..4cddf6ea 100644
  	if result, handled := state.monitorPointer(event); handled {
  		return result
  	}
-@@ -3665,21 +3825,33 @@ func (state *State) pointer(event gfx.PointerEvent) gfx.EventResult {
+@@ -3665,21 +3829,33 @@ func (state *State) pointer(event gfx.PointerEvent) gfx.EventResult {
  			return state.desktopPointer(session, event)
  		}
  	}
@@ -36543,7 +37800,7 @@ index 52bc67b6..4cddf6ea 100644
  	if result, handled := state.sftpPathPointer(event); handled {
  		return result
  	}
-@@ -3755,6 +3927,9 @@ func (state *State) Key(event gfx.KeyEvent) (outcome gfx.EventResult) {
+@@ -3755,6 +3931,9 @@ func (state *State) Key(event gfx.KeyEvent) (outcome gfx.EventResult) {
  		result.Handled = true
  		return result
  	}
@@ -36553,7 +37810,7 @@ index 52bc67b6..4cddf6ea 100644
  	if state.noteExit != nil {
  		return state.noteExitKey(event)
  	}
-@@ -3767,6 +3942,12 @@ func (state *State) Key(event gfx.KeyEvent) (outcome gfx.EventResult) {
+@@ -3767,6 +3946,12 @@ func (state *State) Key(event gfx.KeyEvent) (outcome gfx.EventResult) {
  			return result
  		}
  	}
@@ -36566,7 +37823,7 @@ index 52bc67b6..4cddf6ea 100644
  	if state.modal == modalNone && state.terminalPage() {
  		if view := state.workspaceRemoteLogs(state.deck.ActiveWorkspace()); view != nil && view.formMode == remoteLogFormNone {
  			if event.Target == hitRemoteLogOutput {
-@@ -3816,6 +3997,11 @@ func (state *State) Key(event gfx.KeyEvent) (outcome gfx.EventResult) {
+@@ -3816,6 +4001,11 @@ func (state *State) Key(event gfx.KeyEvent) (outcome gfx.EventResult) {
  			return result
  		}
  	}
@@ -36578,7 +37835,7 @@ index 52bc67b6..4cddf6ea 100644
  	if result, handled := state.modalFilePropertiesKey(event); handled {
  		return result
  	}
-@@ -4026,7 +4212,11 @@ func (state *State) key(event gfx.KeyEvent) gfx.EventResult {
+@@ -4026,7 +4216,11 @@ func (state *State) key(event gfx.KeyEvent) gfx.EventResult {
  	if state.modal == modalNewHost && event.Key == gfx.KeyEnter && event.Modifiers == 0 && event.Target != hitDialogLoginCommand && event.Target != hitDialogSetEnv && event.Target != hitDialogNotes && state.EditorFor(event.Target) != nil {
  		_, composing := state.EditorFor(event.Target).Composition()
  		if !event.Repeat && !composing {
@@ -36591,7 +37848,7 @@ index 52bc67b6..4cddf6ea 100644
  		}
  		return gfx.EventResult{Handled: true, Repaint: true}
  	}
-@@ -4402,7 +4592,7 @@ func (state *State) bindSessionToPane(workspaceID layoutcore.WorkspaceID, paneID
+@@ -4402,7 +4596,7 @@ func (state *State) bindSessionToPane(workspaceID layoutcore.WorkspaceID, paneID
  		return nil
  	}
  	state.nextSessionID++
@@ -36600,7 +37857,7 @@ index 52bc67b6..4cddf6ea 100644
  	return session
  }
  
-@@ -4495,3 +4685,45 @@ func (state *State) isHostRow(id gfx.ID) bool {
+@@ -4495,3 +4689,45 @@ func (state *State) isHostRow(id gfx.ID) bool {
  	_, ok := state.hostForRow(id)
  	return ok
  }
